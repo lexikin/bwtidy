@@ -167,6 +167,10 @@ The first marks the cookies Secure. The second lets `/mcp` accept requests
 addressed to your host name, which it reads from the Host header. So the
 proxy must pass that header on unchanged. Caddy and Traefik do so by
 default, while nginx needs `proxy_set_header Host $host`.
+
+bwtidy tells the browser to show its pages in no frame, so that no other page
+can lay its own content over the vault. A dashboard that embeds its apps in
+frames shows an empty box for bwtidy. Give it a link to bwtidy instead.
 [Configuration](../reference/configuration.md#set-in-env) has the details of
 both settings.
 

@@ -91,6 +91,34 @@ def test_mcp_streams_its_answers_and_buffers_its_requests(tmp_path: Path):
     assert "proxy_request_buffering on;" in mcp
 
 
+@needs_envsubst
+def test_every_answer_carries_the_browser_headers_once(tmp_path: Path):
+    config, _ = render(tmp_path)
+    server = config.split("\nserver {", 1)[1]
+    for name, value in [
+        ("Content-Security-Policy", "$demo_csp"),
+        ("X-Frame-Options", "DENY"),
+        ("X-Content-Type-Options", "nosniff"),
+    ]:
+        ## the demo's own header is hidden and the edge sets it, on its error pages too
+        assert f"proxy_hide_header {name};" in server
+        assert f"add_header {name} {value} always;" in server
+    ## an add_header in a location would drop the ones of the server for that location
+    locations = server.split("location ")[1:]
+    assert all("add_header" not in location for location in locations)
+
+
+@needs_envsubst
+def test_the_demos_policy_passes_and_the_edges_own_answers_get_a_closed_one(tmp_path: Path):
+    config, _ = render(tmp_path)
+    block = config.split("map $upstream_http_content_security_policy $demo_csp {", 1)[1]
+    lines = [line.strip() for line in block.split("}", 1)[0].strip().splitlines()]
+    assert lines == [
+        "\"\" \"default-src 'none'; frame-ancestors 'none'\";",
+        "default $upstream_http_content_security_policy;",
+    ]
+
+
 @pytest.mark.skipif(shutil.which("docker") is None, reason="no docker")
 def test_the_sidecar_override_is_valid_compose():
     result = subprocess.run(

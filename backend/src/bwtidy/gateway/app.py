@@ -2,7 +2,7 @@
 
 `Gateway` holds the state behind the routes: the routing cookies, the per-account locks and the
 workers. The static files are the built frontend at / and the documentation site at /docs/.
-The proxy to the workers is `gateway/proxy.py`.
+The proxy to the workers is `gateway/proxy.py`, the headers on every answer `gateway/headers.py`.
 """
 
 import asyncio
@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from bwtidy.config import SettingsError
 from bwtidy.gateway.accounts import AccountError, AccountKey, Accounts, LimitError, account_key
 from bwtidy.gateway.backups import BackupsError
+from bwtidy.gateway.headers import SecurityHeadersMiddleware
 from bwtidy.gateway.proxy import ProxyMiddleware
 from bwtidy.gateway.settings import GatewaySettings
 from bwtidy.gateway.stats import AccountLabel, StatsMiddleware
@@ -485,6 +486,8 @@ def create_gateway_app(
     if settings.static_dir is not None:
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="static")
 
+    ## added last, so it is the outermost and every answer carries the headers
+    app.add_middleware(SecurityHeadersMiddleware, docs_path=DOCS_PATH)
     return app
 
 

@@ -27,6 +27,15 @@ the account's MCP token ends a session or logs the CLI out. A new login while
 a session runs must give that session's master password, which the worker
 checks against a slow hash in `session.py`.
 
+Every answer of the gateway carries three headers for the browser, set by
+the outermost middleware in `gateway/headers.py`. `X-Frame-Options: DENY` and
+the policy's `frame-ancestors 'none'` keep every other page from showing
+bwtidy in a frame. `X-Content-Type-Options: nosniff` makes the browser take an
+answer as the type it names. The `Content-Security-Policy` lets a page load
+and run only what the gateway serves, so the frontend has no inline script.
+The docs site's theme needs inline scripts and a search worker, so the paths
+under `/docs` get a policy that allows those two.
+
 With `BWTIDY_STATS=1` the gateway also records the usage stats of the requests
 it proxies in a file of its own. The code for that is in `stats/`
 ([Usage stats](#usage-stats)). `create_gateway_app` takes extra routers and an

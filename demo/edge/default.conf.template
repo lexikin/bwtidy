@@ -7,6 +7,13 @@ limit_req_zone $binary_remote_addr zone=start:1m rate=${DEMO_START_RATE};
 limit_req_zone $binary_remote_addr zone=mcp:1m rate=${DEMO_MCP_RATE};
 limit_req_status 429;
 
+## the demo's own policy when the answer comes from it, a closed one for an answer the edge gives
+## itself (robots.txt, a limit, an error page)
+map $upstream_http_content_security_policy $demo_csp {
+    "" "default-src 'none'; frame-ancestors 'none'";
+    default $upstream_http_content_security_policy;
+}
+
 upstream demo {
     server demo:8000;
     keepalive 16;
@@ -38,6 +45,15 @@ server {
 
     ## a request to stay away, not a lock: every answer says so, error pages included
     add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+
+    ## what the demo's gateway sets on its answers (bwtidy.gateway.headers), set here so the
+    ## edge's own answers carry them too. The demo's are hidden, so no header comes twice.
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header X-Content-Type-Options;
+    add_header Content-Security-Policy $demo_csp always;
+    add_header X-Frame-Options DENY always;
+    add_header X-Content-Type-Options nosniff always;
 
     location = /robots.txt {
         default_type text/plain;

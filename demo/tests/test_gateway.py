@@ -16,6 +16,7 @@ import httpx2 as httpx
 import pytest
 from bwtidy.config import SettingsError
 from bwtidy.gateway import workers as workers_module
+from bwtidy.gateway.headers import APP_POLICY, DOCS_POLICY
 from bwtidy.gateway.settings import GatewaySettings
 from bwtidy.protocol import (
     ACCOUNT_COOKIE,
@@ -444,6 +445,64 @@ def test_the_start_page_and_the_index_ask_robots_to_stay_away(env: Env):
     assert meta in env.request("GET", "/demo").text
     page = env.request("GET", "/", env.start()).text
     assert page.index("<head>") < page.index(meta) < page.index("</head>")
+
+
+def assert_browser_headers(response: httpx.Response, policy: str = APP_POLICY) -> None:
+    ## get_list: a header set by both layers would be two entries
+    assert response.headers.get_list("content-security-policy") == [policy]
+    assert response.headers.get_list("x-frame-options") == ["DENY"]
+    assert response.headers.get_list("x-content-type-options") == ["nosniff"]
+
+
+def test_every_answer_of_the_demo_forbids_framing_and_carries_the_policy(env: Env):
+    cookies = env.start()
+    for method, path, status in [
+        ("GET", "/demo", 200),
+        ("GET", "/demo?note=full", 200),
+        ("GET", "/", 303),
+        ("GET", "/demo/static/usage.js", 200),
+        ("GET", "/demo/static/nope.js", 404),
+        ("POST", "/demo/consent", 303),
+        ("GET", "/api/health", 200),
+        ("GET", "/no-such-page", 404),
+    ]:
+        response = env.request(method, path)
+        assert response.status_code == status, path
+        assert_browser_headers(response)
+    ## the frontend with the banner, and a proxied answer of the worker
+    page = env.request("GET", "/", cookies)
+    assert "End demo" in page.text
+    assert_browser_headers(page)
+    assert_browser_headers(env.request("GET", "/api/session", cookies))
+
+
+def test_what_the_demos_own_middleware_answers_carries_them_too(env: Env):
+    refused = env.request("POST", "/api/bw-login", json={})
+    assert refused.status_code == 403
+    assert refused.text == REFUSED
+    assert_browser_headers(refused)
+    ended = env.request("DELETE", "/gateway/account", env.start())
+    assert ended.status_code == 204
+    assert_browser_headers(ended)
+
+
+def test_a_docs_page_with_the_note_carries_the_docs_policy(env: Env):
+    page = env.request("GET", "/docs/tutorial/mcp/")
+    assert "data-demo-note" in page.text
+    assert_browser_headers(page, DOCS_POLICY)
+    assert_browser_headers(env.request("GET", "/docs/style.css"), DOCS_POLICY)
+
+
+def test_the_pages_of_the_demo_hold_no_inline_script(env: Env):
+    """The policy runs no inline script, so one in a page would silently do nothing."""
+    inline = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>|\son[a-z]+\s*=", re.IGNORECASE)
+    pages = [
+        env.request("GET", "/demo").text,
+        env.request("GET", "/demo?note=declined").text,
+        env.request("GET", "/", env.start()).text,
+    ]
+    for page in pages:
+        assert inline.search(page) is None, inline.search(page)
 
 
 def test_the_start_page_has_one_button_and_no_field(env: Env):

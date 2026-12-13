@@ -10,6 +10,11 @@ date picker for date fields. `main.tsx` mounts `App.tsx`. That is the gate
 and the page switch. As the gate it shows the account form, the vault login
 or the unlock until the app opens. Then it shows the app bar and one page.
 
+`frontend/index.html` holds no inline script and no inline event handler, as
+the gateway's Content-Security-Policy runs only script files
+([What the gateway does](gateway.md#what-the-gateway-does)). The script that
+sets the color mode before the first paint is `frontend/public/color-mode.js`.
+
 React Query holds the server's data. A grid edit posts an operation to
 `POST /api/queue` for the worker to write in its next automatic commit. The
 commit tracker in `commit/` holds the state of those edits in a React context.

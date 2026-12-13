@@ -42,9 +42,10 @@ go after them:
   [Run bwtidy](../how-to/run.md#behind-a-reverse-proxy) has you keep it inside
   your own network. Wrong passwords slow down the next tries
   ([The session](login.md#the-session)) and the number of workers is capped.
-- A web page in your browser. It may send requests to bwtidy or point a host
-  name of its own at it. The cookies are SameSite Strict and the MCP server
-  answers only the host names you allowed.
+- A web page in your browser. It may send requests to bwtidy, show it in a
+  frame or point a host name of its own at it. The cookies are SameSite Strict
+  and bwtidy tells the browser to show it in no frame. The MCP server answers
+  only the host names you allowed.
 - An AI agent connected through MCP. Text in your vault may mislead it, so it
   gets no secret value and can only propose changes.
 - Another account on the same bwtidy. Each account runs as its own Linux user
@@ -143,7 +144,8 @@ web app like bwtidy and says how each is countered:
   arguments and never through a shell. SQL statements take their values as
   parameters.
 - Cross-site scripting (CWE-79). React escapes every value it shows, and the
-  frontend never sets raw HTML.
+  frontend never sets raw HTML. A Content-Security-Policy lets the page run
+  only the scripts that bwtidy serves.
 - Cross-site request forgery (CWE-352). The cookies are HttpOnly and SameSite
   Strict. The MCP server takes a bearer token and checks the Host header.
 - Path traversal (CWE-22). The gateway never follows a symlink into an

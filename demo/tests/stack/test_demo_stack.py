@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 
 import httpx2 as httpx
 import pytest
+from bwtidy.gateway.headers import APP_POLICY, DOCS_POLICY
 from bwtidy.protocol import ACCOUNT_COOKIE, CONSENT_ACCEPTED, CONSENT_COOKIE, SESSION_COOKIE
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -547,6 +548,35 @@ def test_robots_are_asked_to_stay_away():
         assert client.get("/no-such-page").headers["x-robots-tag"] == robots
         api = client.get("/api/session")
         assert api.headers["x-robots-tag"] == robots
+
+
+def browser_headers(response: httpx.Response) -> dict[str, list[str]]:
+    names = ("content-security-policy", "x-frame-options", "x-content-type-options")
+    return {name: response.headers.get_list(name) for name in names}
+
+
+def test_every_answer_through_the_edge_forbids_framing_and_carries_a_policy(first: Visitor):
+    app = {
+        "content-security-policy": [APP_POLICY],
+        "x-frame-options": ["DENY"],
+        "x-content-type-options": ["nosniff"],
+    }
+    with browser() as client:
+        for path in ("/demo", "/", "/no-such-page", "/api/session", "/demo/static/usage.js"):
+            assert browser_headers(client.get(path)) == app, path
+        docs = client.get("/docs/tutorial/first-cleanup/")
+        assert browser_headers(docs) == {**app, "content-security-policy": [DOCS_POLICY]}
+        ## the edge's own answers
+        closed = {**app, "content-security-policy": ["default-src 'none'; frame-ancestors 'none'"]}
+        assert browser_headers(client.get("/robots.txt")) == closed
+        large = client.post("/api/session/heartbeat", content=b"x" * (2 * 1024 * 1024))
+        assert large.status_code == 413
+        assert browser_headers(large) == closed
+    ## the frontend and a worker's answer, for a visitor with a demo
+    page = first.client.get("/")
+    assert page.status_code == 200
+    assert browser_headers(page) == app
+    assert browser_headers(first.client.get("/api/session")) == app
 
 
 def test_the_docs_the_demo_serves_hold_the_demo_note():

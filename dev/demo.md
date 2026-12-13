@@ -555,6 +555,15 @@ proxies everything to `demo:8000` with the `Host` header the browser sent
 limits above with `limit_req`, keyed by the client's address. The answers of
 `/mcp` are not buffered and may stay open for an hour, as MCP over streamable
 HTTP answers with a stream of events. bwtidy uses no WebSocket.
+The demo's gateway sets bwtidy's browser headers on every answer
+(`bwtidy.gateway.headers`, added once more around the wrapper's middleware so
+its own answers carry them). The edge hides those three and sets them itself
+on every answer, its own included (robots.txt, a limit, an error page):
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and the
+`Content-Security-Policy` of the demo, or
+`default-src 'none'; frame-ancestors 'none'` when the answer is the edge's
+own. So the start page, the banner and the note in the docs hold no inline
+script.
 The edge keeps no access log (`access_log off`): the usage stats count what
 the demo needs to know without an address or a path of anyone's. Its error log
 stays.

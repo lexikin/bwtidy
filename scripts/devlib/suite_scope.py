@@ -88,7 +88,7 @@ API_COVERAGE = {
 ## These files cover the stack or CLI outside an API route, or the screenshot tooling itself.
 OTHER_COVERAGE = (
     "archived backup_import bw_cli_build seed",
-    "docs_shot_switches docs_site vault_only_compose",
+    "browser_headers docs_shot_switches docs_site vault_only_compose",
 )
 ## compose.yaml with the override that lets bwtidy reach only the vault
 VAULT_ONLY = ("compose.yaml", "compose.vault-only.yaml", "vault-only/")

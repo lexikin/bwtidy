@@ -53,6 +53,7 @@ from bwtidy.gateway.accounts import (
     normalize_server,
 )
 from bwtidy.gateway.app import REQUEST_DRAIN, Gateway, create_gateway_app
+from bwtidy.gateway.headers import SecurityHeadersMiddleware
 from bwtidy.gateway.settings import GatewaySettings
 from bwtidy.gateway.workers import Worker, WorkerStartError
 from bwtidy.logs import setup_logging, uvicorn_log_config
@@ -920,6 +921,8 @@ def create_demo_app(
     app.router.lifespan_context = lifespan
     ## added last, so it is the outermost and runs before the gateway's proxy
     app.add_middleware(DemoMiddleware, demo=demo)
+    ## again around the demo's middleware, so the answers it gives itself carry the headers too
+    app.add_middleware(SecurityHeadersMiddleware, docs_path=DOCS_PATH)
     return app
 
 

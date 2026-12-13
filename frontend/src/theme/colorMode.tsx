@@ -32,7 +32,7 @@ function readSetting(): ColorModeSetting {
   return isColorMode(value) ? value : 'system'
 }
 
-// Readable by the page on purpose: the inline script in index.html reads it before the first paint.
+// Readable by the page on purpose: color-mode.js, which index.html loads, reads it before the first paint.
 // System is no cookie at all.
 function writeSetting(setting: ColorModeSetting) {
   const secure = location.protocol === 'https:' ? '; Secure' : ''
