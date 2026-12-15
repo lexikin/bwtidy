@@ -743,12 +743,20 @@ def test_one_missing_duplicate_attachment_is_retried_with_its_original_name(
     first = run_script(directory, account, *QUIET)
     assert first.returncode == 0, first.stderr
     assert "att-2 of backup item old-login: no file in the backup" in first.stdout
-    (directory / "item-attachments" / "old-login" / "att-2-codes.txt").write_bytes(b"second")
+    second = b"\xffsecond\r\n"
+    (directory / "item-attachments" / "old-login" / "att-2-codes.txt").write_bytes(second)
     after = run_script(directory, account, *QUIET)
     assert after.returncode == 0, after.stderr
     assert "1 uploaded, 1 already there" in after.stdout
     [restored] = account.items()
-    assert [attachment["fileName"] for attachment in restored["attachments"]] == ["codes.txt"] * 2
+    expected = [("codes.txt", FILES["old-login/codes.txt"]), ("codes.txt", second)]
+    assert account.files(restored) == expected
+
+    again = run_script(directory, account, *QUIET)
+    assert again.returncode == 0, again.stderr
+    assert "0 uploaded, 2 already there" in again.stdout
+    [restored] = account.items()
+    assert account.files(restored) == expected
 
 
 @pytest.mark.parametrize("where", ["absolute", "relative"])
