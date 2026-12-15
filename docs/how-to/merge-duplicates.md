@@ -17,20 +17,19 @@ Pizza place (copy) is the same as Pizza place.
 
 ## Spot the duplicates
 
-1. The Vault page sorts the grid by `name` ①. Duplicates end up next to
-   each other, as Bookstore and Bookstore (old) do. Click the header of
+1. Choose Logins on the Vault page. The grid sorts by `name` ①, so
+   Bookstore and Bookstore (old) end up next to each other. Click the header of
    `login.uris` or `login.username` to sort by it instead. That finds copies
    saved under different names.
 
     ![The grid sorted by name with the name header outlined as 1 and the names Bookstore and Bookstore (old) outlined next to each other](../images/merge-duplicates-sorted.png)
 
-2. Type `bookstore` in Search ① to narrow the grid to that site. Search looks
-   in every text cell but never in a secret one.
-3. Turn on Hide empty columns ② in the
-   [toolbar](../reference/ui.md#toolbar). Only the columns that hold a value
-   in the shown rows stay, which makes two rows easier to compare.
+2. Open the `name` filter ① and type `bookstore` in Search. Click Apply to
+   keep the two bookstore rows.
+3. Click Columns ② below the grid and turn on Hide empty columns. Close the
+   chooser. The columns that hold a value in the shown rows stay in view.
 
-    ![The grid searched for bookstore with Search outlined as 1 and Hide empty columns outlined as 2 above the rows Bookstore and Bookstore (old)](../images/merge-duplicates-search.png)
+    ![The rows Bookstore and Bookstore (old) with the name filter outlined as 1 and the Columns button below the grid outlined as 2](../images/merge-duplicates-search.png)
 
 bwtidy does find custom field names that differ only in case or spaces, with
 Merge near duplicates… in the [header menu](../reference/ui.md#header-menu).
@@ -85,7 +84,8 @@ trash and in the backup. The same goes for what a merge never moves:
 When a duplicate holds nothing the item you keep lacks, you can skip the
 merge and move it to the trash. Pizza place (copy) is such a copy.
 
-1. Type `pizza` in Search to show both rows.
+1. Open the `name` filter and replace the search with `pizza`. Click Apply
+   to show both rows.
 2. Tick the checkbox ① at the start of the row of Pizza place (copy).
 3. Click Move to trash ② in the
    [selection bar](../reference/ui.md#selection-bar) below the grid.

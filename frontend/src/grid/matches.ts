@@ -5,7 +5,6 @@ import type { FormatScore, Template, TemplateCoordinate, TemplateMatch, Template
 import { coordinateColumn, foldedName, isSecretCoordinate, ITEM_TYPES } from '../shared/templateRules.ts'
 import { isMasked } from '../shared/values.ts'
 import { hasValue } from './columnValues.ts'
-import { NONE } from './filters.ts'
 import { columnHeaderLabel } from './labels.ts'
 
 // Whether a field name fits the pattern, the whole name, ignoring case and surrounding spaces.
@@ -180,38 +179,6 @@ export function matchTooltip(
   const heading = lacking.length > 0 ? `Missing for ${near.template}:` : `Off format for ${near.template}:`
   const description = template?.description ? [template.description] : []
   return [heading, ...description, ...[...lacking, ...off].map((line) => `\u2022 ${line}`)].join('\n')
-}
-
-// Empty means no filter. A template name filters its matches, NEAR_PREFIX plus
-// a name its near misses, NONE the items without a match.
-export const NEAR_PREFIX = '\u0000near:'
-
-export function matchesTemplateFilter(match: TemplateMatch | undefined, filter: string): boolean {
-  if (filter === '') {
-    return true
-  }
-  if (filter === NONE) {
-    return !match?.match
-  }
-  if (filter.startsWith(NEAR_PREFIX)) {
-    return !match?.match && bestNearMiss(match)?.template === filter.slice(NEAR_PREFIX.length)
-  }
-  return match?.match === filter
-}
-
-export const FORMAT_OFF = 'off'
-
-export const FORMAT_PARTIAL = 'partial'
-
-export const FORMAT_FILTER_LABELS: Record<string, string> = { [FORMAT_OFF]: 'Off their format', [FORMAT_PARTIAL]: 'Partial' }
-
-// By the formats of the template the row's template column shows. Empty means no filter.
-export function matchesFormatFilter(match: TemplateMatch | undefined, filter: string): boolean {
-  if (filter === '') {
-    return true
-  }
-  const formats = shownScore(match)?.formats ?? []
-  return formats.some((format) => format.score < 1 && (filter === FORMAT_OFF || format.score > 0))
 }
 
 // Columns that are not values an item could hand to a template.

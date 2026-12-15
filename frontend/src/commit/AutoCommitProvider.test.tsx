@@ -110,6 +110,20 @@ function renderApp(routes: Parameters<typeof mockFetch>[0], queryClient = newQue
   return fetchMock
 }
 
+async function selectItemType(label: string) {
+  const tabs = await screen.findByRole('tablist', { name: 'Item type' })
+  fireEvent.click(within(tabs).getByRole('tab', { name: label }))
+}
+
+async function showAllVaultColumns() {
+  await selectItemType('All')
+  fireEvent.click(await screen.findByRole('button', { name: /^Columns/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'Columns' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Show all' }))
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  await waitForPolls(() => expect(screen.queryByRole('dialog', { name: 'Columns' })).toBeNull())
+}
+
 test('the Queue button says the unsaved edits with a countdown, and Commit now commits them', async () => {
   let pending = [uiEntry(7, usernameEdit)]
   let commits = 0
@@ -179,6 +193,7 @@ test('a commit that cannot run says Could not save with the reason and keeps the
     'POST /api/queue/commit': () => jsonResponse(500, { detail: 'the backup failed' }),
   })
   await screen.findByRole('button', { name: 'Queue, 1 unsaved edits' })
+  await selectItemType('Logins')
 
   fireEvent.click(screen.getByRole('button', { name: 'Commit now' }))
 
@@ -203,6 +218,7 @@ test('a value a commit took stays in the grid until the grid reloaded after the 
     'GET /api/queue?status=failed': () => jsonResponse(200, []),
     'GET /api/queue/auto-commit': () => jsonResponse(200, statusOf(pending, commits, committing)),
   })
+  await selectItemType('Logins')
   const username = () => cell('item-1', 'login.username')
   await waitForPolls(() => expect(username()).toHaveClass('bw-queued-cell'))
   expect(username()).toHaveTextContent('user.l')
@@ -244,6 +260,7 @@ test('two commits in a row keep both values until the grid reloaded after the se
     'GET /api/queue?status=failed': () => jsonResponse(200, []),
     'GET /api/queue/auto-commit': () => jsonResponse(200, statusOf(pending, commits, committing)),
   })
+  await showAllVaultColumns()
   const username = () => cell('item-1', 'login.username')
   const brand = () => cell('item-3', 'card.brand')
   await waitForPolls(() => expect(username()).toHaveClass('bw-queued-cell'))
@@ -292,6 +309,7 @@ test('an edit that left the pending list without a commit (rejected) leaves the 
     'GET /api/queue?status=failed': () => jsonResponse(200, []),
     'GET /api/queue/auto-commit': () => jsonResponse(200, statusOf(pending)),
   })
+  await selectItemType('Logins')
   const username = () => cell('item-1', 'login.username')
   await waitForPolls(() => expect(username()).toHaveClass('bw-queued-cell'))
 
@@ -321,6 +339,7 @@ test('a commit that fails names the items and reasons, marks the conflict and ti
     'GET /api/queue/auto-commit': () => jsonResponse(200, statusOf([], commits)),
   })
   await screen.findByRole('button', { name: 'Queue, 2 unsaved edits' })
+  await showAllVaultColumns()
   commits = 1
 
   const alert = await waitForPolls(() => screen.getByText(/Could not save 2 changes/))
@@ -367,6 +386,7 @@ test('a commit approved on the Queue page reloads the grid and reports its faile
   expect(within(alert.closest<HTMLElement>('[role="alert"]')!).getByText('Visa: card.brand is not allowed')).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: 'Vault' }))
+  await selectItemType('Cards')
   await waitForPolls(() => expect(cell('item-3', 'card.brand')).toHaveClass('bw-failed-cell'))
   expect(gridCalls(fetchMock)).toBeGreaterThan(reloads)
   expect(JSON.parse(localStorage.getItem('bwtidy.seenFailedUiEntries') ?? '[]')).toEqual([10])
@@ -442,6 +462,7 @@ test('dismissing a failed entry takes back its marks in the grid and leaves the 
   await waitForPolls(() => expect(screen.queryByTestId('queue-entry-9')).toBeNull())
 
   fireEvent.click(screen.getByRole('button', { name: 'Vault' }))
+  await showAllVaultColumns()
   await waitForPolls(() => expect(cell('item-3', 'card.brand')).toHaveClass('bw-failed-cell'))
   expect(cell('item-1', 'folder')).not.toHaveClass('bw-conflict-cell')
   expect(cell('item-1', 'folder').closest('.ag-row')).not.toHaveClass('bw-conflict-row')
@@ -456,6 +477,7 @@ test('dismissing a failed entry takes back its marks in the grid and leaves the 
   await waitForPolls(() => expect(screen.queryByTestId('queue-entry-10')).toBeNull())
 
   fireEvent.click(screen.getByRole('button', { name: 'Vault' }))
+  await showAllVaultColumns()
   await waitForPolls(() => expect(cell('item-3', 'card.brand')).not.toHaveClass('bw-failed-cell'))
   expect(screen.queryByText(/Could not save a change/)).toBeNull()
 })
@@ -474,7 +496,8 @@ test('log out says it saves the unsaved edits while the request runs', async () 
   })
   await screen.findByRole('button', { name: 'Queue, 1 unsaved edits' })
 
-  fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
   const dialog = await screen.findByRole('dialog', { name: 'Log out' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Log out' }))
 

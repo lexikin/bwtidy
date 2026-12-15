@@ -41,9 +41,9 @@ sequenceDiagram
 The token lets your client in and picks your account. You click through a
 menu and two dialogs to make it.
 
-1. Click MCP token in the app bar, then Create.
+1. Open the Account menu and pick MCP token. Click Create.
 
-    ![The app bar with the MCP token menu open and Create outlined](../images/tutorial-mcp-token-menu.png)
+    ![The Account menu with the MCP token submenu open and Create outlined](../images/tutorial-mcp-token-menu.png)
 
 2. Keep the lifetime of 90 days and click Create.
 3. The dialog shows the token once. Copy the token ① and paste it
@@ -57,10 +57,10 @@ menu and two dialogs to make it.
 
 ## Switch MCP on
 
-Click the MCP switch in the app bar. It turns green and the app bar takes
-on a red tint, which shows that MCP is on for this session.
+Open the Account menu and turn on MCP. The app bar takes on a red tint while
+MCP is on. Close the menu.
 
-![The app bar with the MCP switch on and outlined](../images/tutorial-mcp-switch.png)
+![The Account menu with MCP enabled and outlined below the red app bar](../images/tutorial-mcp-switch.png)
 
 Every login starts with MCP off. Switch it on again the next time you log
 in.
@@ -132,7 +132,7 @@ Restore on one of these move rows opens a dialog. Once you confirm it puts
 the row's items back in no folder.
 
 When you are done, switch MCP off. The token stays valid until it expires.
-To end it sooner you click Remove in the MCP token menu.
+To end it sooner open Account and pick Remove from the MCP token menu.
 
 ## Next steps
 

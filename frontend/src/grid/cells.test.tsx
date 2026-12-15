@@ -6,6 +6,7 @@ import { jsonResponse, mockFetch } from '../test-utils.tsx'
 import { rowInView, SecretCell } from './cells.tsx'
 import type { CellValue, GridRow } from '../api/grid.ts'
 import { MASK } from '../shared/values.ts'
+import { PASSWORD_COLUMN, SecretColumnRevealContext } from './useSecretColumnReveal.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -167,5 +168,49 @@ test('an answer pending while the row scrolled out and back shows nothing', asyn
 
   expect(screen.getByTestId('secret-value')).toHaveTextContent(MASK)
   expect(screen.queryByText('hunter2')).toBeNull()
+  expect(grid.listeners.size).toBe(0)
+})
+
+test('column reveal requests a password on entry and drops stale or hidden values', async () => {
+  const grid = fakeGrid()
+  const masked = { masked: true } as const
+  const row: GridRow = { id: 'item-1', revisionDate: '2026-10-01T10:00:00Z', cells: { [PASSWORD_COLUMN]: masked } }
+  const props = {
+    data: row,
+    value: masked,
+    column: { getColId: () => PASSWORD_COLUMN },
+    api: grid.api,
+    node: rowNode(10),
+  } as unknown as CustomCellRendererProps<GridRow, CellValue>
+  const answers: ((response: Response) => void)[] = []
+  const request = vi.fn(() => new Promise<Response>((resolve) => answers.push(resolve)))
+  mockFetch({ [`GET /api/items/item-1/secret?column=${PASSWORD_COLUMN}`]: request })
+  const toggle = () => {}
+  const cell = (active: boolean) => (
+    <SecretColumnRevealContext value={{ active: new Map(active ? [[PASSWORD_COLUMN, 0]] : []), toggle }}>
+      <SecretCell {...props} />
+    </SecretColumnRevealContext>
+  )
+  const text = () => screen.getByTestId('secret-value').textContent
+  const { rerender } = render(cell(true))
+
+  expect(request).not.toHaveBeenCalled()
+  expect(text() === MASK).toBe(true)
+
+  grid.scrollTo(ROW_HEIGHT)
+  expect(request).toHaveBeenCalledTimes(1)
+  grid.scrollTo(0)
+  grid.scrollTo(ROW_HEIGHT)
+  expect(request).toHaveBeenCalledTimes(2)
+
+  await act(async () => answers[0](jsonResponse(200, { value: 'stale fixture value' })))
+  expect(text() === MASK).toBe(true)
+
+  const value = 'current fixture value'
+  await act(async () => answers[1](jsonResponse(200, { value })))
+  expect(text() === value).toBe(true)
+
+  rerender(cell(false))
+  expect(text() === MASK).toBe(true)
   expect(grid.listeners.size).toBe(0)
 })

@@ -6,6 +6,7 @@ vault.
 """
 
 from playwright.sync_api import Page
+from support.pages import open_column_chooser
 
 from tests.support.docs_shots import UNSCROLL_SWITCHES
 
@@ -14,7 +15,8 @@ SCROLL_LEFT = "root => root.scrollLeft"
 
 def test_a_shot_scrolls_a_switch_back_that_a_retried_click_scrolled(unlocked_page: Page) -> None:
     page = unlocked_page
-    switch = page.get_by_label("Hide empty columns")
+    chooser = open_column_chooser(page)
+    switch = chooser.get_by_role("switch", name="Show queued changes")
     root = switch.locator("xpath=ancestor::*[contains(@class, 'MuiSwitch-root')][1]")
     ## the alignment of Playwright's first retry of a click
     switch.evaluate("input => input.scrollIntoView({block: 'end', inline: 'end'})")

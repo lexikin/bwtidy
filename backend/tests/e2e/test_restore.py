@@ -9,7 +9,7 @@ import re
 
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api, commit_new_entries, last_entry_id, rows_by_name
-from support.pages import QUEUED, item_cell, row, search
+from support.pages import QUEUED, item_cell, row, search, select_item_type
 
 
 def menu_action(page: Page, item_id: str, column: str, action: str) -> None:
@@ -44,6 +44,7 @@ def restore(page: Page, api: Api, entry: Locator, item: str, text: str) -> None:
 
 def test_restore_puts_old_notes_back(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "Secure notes")
     name = "Bank account"
     before = rows_by_name(api)[name]
     item_id = before["id"]
@@ -105,6 +106,7 @@ def test_restore_puts_old_notes_back(unlocked_page: Page, api: Api):
 
 def test_restore_brings_a_trashed_item_back(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "Secure notes")
     name = "Backup disk"
     item_id = rows_by_name(api)[name]["id"]
 

@@ -38,16 +38,23 @@ from support.accounts import dev_account_anew
 from support.api import COMMIT_TIMEOUT, Api, app_api, rows_by_name
 from support.elsewhere import active_ids, last_change_id, put_back
 from support.login import EMAIL, PASSWORD, SERVER
-from support.mcp import McpCall, mcp_caller
+from support.mcp import McpCall, mcp_caller, open_mcp_token_menu
 from support.pages import (
     UNLOCK_TIMEOUT,
     cell,
+    filter_button,
+    filter_format,
+    filter_values,
     grid,
     hover_tooltip,
     item_cell,
+    open_account_menu,
     pick,
     search,
-    settle,
+    select_item_type,
+    set_hide_empty_columns,
+    show_all_vault_columns,
+    show_template,
 )
 from support.queue_page import APPROVE_TIMEOUT, approve_result, mcp_switch
 
@@ -182,19 +189,16 @@ def clean_up(page: Page, api: Api) -> None:
     wait_for_grid(page)
     ## the pointer left on the grid after the unlock shades a row and a column
     page.mouse.move(1000, 150)
-    search = page.get_by_label("Search", exact=True)
-    hide_empty = page.get_by_label("Hide empty columns")
-    ## the switch with its text, the input alone is the switch's thumb
-    hide_empty_label = page.locator("label").filter(has=hide_empty)
-    columns = page.get_by_role("button", name="Columns", exact=True)
+    name_filter = filter_button(page, "name")
+    columns = page.get_by_role("button", name=re.compile(r"^Columns\b"))
+    new_item = page.get_by_role("button", name="New item", exact=True)
     shot(
         page,
         "tutorial-grid",
-        highlight=[(search, "1"), (hide_empty_label, "2"), (columns, "3")],
+        highlight=[(name_filter, "1"), (columns, "2"), (new_item, "3")],
     )
 
     name = cell(page, RENAMED_ITEM, "name")
-    settle(page)
     name.dblclick()
     editing = page.locator(".ag-cell-inline-editing input")
     editing.fill(NEW_NAME)
@@ -204,27 +208,19 @@ def clean_up(page: Page, api: Api) -> None:
         page,
         "tutorial-cell-edit",
         frame="band",
-        around=[search, header, name],
+        around=[header, name],
         highlight=[name],
     )
     page.keyboard.press("Enter")
     commit = page.get_by_role("button", name="Commit now", exact=True)
     expect(commit).to_be_visible()
 
-    search.fill(FIELD_ITEM)
+    select_item_type(page, "Secure notes")
+    search(page, FIELD_ITEM)
     expect(
         page.locator(".ag-cell[col-id='name']").get_by_text(FIELD_ITEM, exact=True)
     ).to_have_count(1)
-    hide_empty.check()
-    ## dev/testing.md, Playwright gotchas: the grid's scroll area keeps every column's width for a
-    ## moment after Hide empty columns
-    page.wait_for_function(
-        """() => {
-            const area = document.querySelector('.ag-grid-viewport')
-            const bar = document.querySelector('.ag-body-horizontal-scroll-viewport')
-            return area && bar && area.scrollWidth <= bar.scrollWidth
-        }"""
-    )
+    set_hide_empty_columns(page)
     ## the open menu hides the rest of the page from the accessibility tree
     actions = page.get_by_role(
         "button", name=f"Actions for {FIELD}", exact=True, include_hidden=True
@@ -247,8 +243,7 @@ def clean_up(page: Page, api: Api) -> None:
     shot(page, "tutorial-rename-field", frame="box", around=[dialog], highlight=[merge])
     merge.click()
     expect(dialog).to_be_hidden()
-    hide_empty.uncheck()
-    search.fill("")
+    select_item_type(page, "All")
 
     fixed = FixedValues(CLEANUP_QUEUE_NEWEST)
     fixed.learn(api.get("/api/queue"))
@@ -397,26 +392,12 @@ def make_template(page: Page) -> None:
     expect(listed.get_by_text(f"login.uris: {DATATYPE}")).to_be_visible()
 
 
-def hide_empty_columns(page: Page, on: bool) -> None:
-    """Switch Hide empty columns on or off and wait for the grid to lay out its columns."""
-    hide_empty = page.get_by_label("Hide empty columns")
-    hide_empty.set_checked(on)
-    ## dev/testing.md, Playwright gotchas: the grid's scroll area keeps every column's width for a
-    ## moment after Hide empty columns
-    page.wait_for_function(
-        """() => {
-            const area = document.querySelector('.ag-grid-viewport')
-            const bar = document.querySelector('.ag-body-horizontal-scroll-viewport')
-            return area && bar && area.scrollWidth <= bar.scrollWidth
-        }"""
-    )
-    settle(page)
-
-
 def convert_and_fill(page: Page, api: Api) -> None:
     """The grid's near misses, the two notes converted, their addresses, the matches, the log."""
     page.get_by_role("button", name="Vault", exact=True).click()
     wait_for_grid(page)
+    show_all_vault_columns(page)
+    show_template(page)
     rows = rows_by_name(api)
     ## the ids of the notes, which the Change log shows once they are in the trash
     note_ids = [rows[name]["id"] for name in NOTES]
@@ -425,9 +406,9 @@ def convert_and_fill(page: Page, api: Api) -> None:
     expect(page.locator(".ag-cell[col-id='template']").get_by_text(TEMPLATE).first).to_be_visible(
         timeout=COMMIT_MS
     )
-    format_filter = page.get_by_role("combobox", name="Format")
-    pick(page, "Format", "Off their format")
-    hide_empty_columns(page, True)
+    format_filter = filter_button(page, "login.uris")
+    filter_format(page, "login.uris", "Off their format")
+    set_hide_empty_columns(page)
     hide_revision_dates(page)
     page.mouse.move(1000, 150)
     relay_uris = item_cell(page, rows["Mail relay"]["id"], "login.uris")
@@ -441,8 +422,8 @@ def convert_and_fill(page: Page, api: Api) -> None:
     tooltip = hover_tooltip(page, relay)
     expect(tooltip).to_contain_text(f"Off format for {TEMPLATE}")
     shot(page, "tutorial-template-tooltip", frame="band", around=[relay, tooltip])
-    pick(page, "Format", "All")
-    hide_empty_columns(page, False)
+    page.get_by_role("button", name="Clear filters", exact=True).click()
+    set_hide_empty_columns(page, False)
 
     commit = page.get_by_role("button", name="Commit now", exact=True)
     for name in NOTES:
@@ -461,18 +442,18 @@ def convert_and_fill(page: Page, api: Api) -> None:
             shot(page, "tutorial-convert-dialog", frame="box", around=[dialog], highlight=[convert])
         convert.click()
         expect(dialog).to_be_hidden()
-    search(page, "")
+    page.get_by_role("button", name="Clear filters", exact=True).click()
     commit.click()
     expect(commit).to_be_hidden(timeout=UNLOCK_TIMEOUT)
     api.wait_saved()
 
     rows = rows_by_name(api)
-    pick(page, "Format", "Off their format")
+    filter_format(page, "login.uris", "Off their format")
     for name in NOTES:
         expect(item_cell(page, rows[name]["id"], "template")).to_have_text(
             re.compile(rf"^{TEMPLATE} "), timeout=COMMIT_MS
         )
-    hide_empty_columns(page, True)
+    set_hide_empty_columns(page)
     hide_revision_dates(page)
     page.mouse.move(1000, 150)
     shot(
@@ -498,12 +479,11 @@ def convert_and_fill(page: Page, api: Api) -> None:
     commit.click()
     expect(commit).to_be_hidden(timeout=UNLOCK_TIMEOUT)
     api.wait_saved()
-    pick(page, "Format", "All")
-    ## the bwtidy note holds the word too, in the datatype's examples
-    pick(page, "Template", TEMPLATE)
+    page.get_by_role("button", name="Clear filters", exact=True).click()
+    filter_values(page, "template", TEMPLATE)
     search(page, "shop")
     expect(item_cell(page, rows[FIRST]["id"], "template")).to_have_text(TEMPLATE, timeout=COMMIT_MS)
-    hide_empty_columns(page, True)
+    set_hide_empty_columns(page)
     hide_revision_dates(page)
     page.mouse.move(1000, 150)
     first = item_cell(page, rows[FIRST]["id"], "template")
@@ -512,7 +492,7 @@ def convert_and_fill(page: Page, api: Api) -> None:
         page,
         "tutorial-template-match",
         frame="band",
-        around=[page.get_by_label("Search", exact=True), last],
+        around=[filter_button(page, "name"), last],
         highlight=[first, item_cell(page, rows[FIRST]["id"], "login.uris")],
     )
     wait_for_next_backup(api)
@@ -588,19 +568,27 @@ def test_mcp(unlocked_page: Page, api: Api, base_url: str) -> None:
         pending = [entry["id"] for entry in api.get("/api/queue?status=pending")]
         if pending:
             api.post("/api/queue/reject", {"ids": pending})
-        if mcp_switch(page).is_checked():
+        if api.get("/api/session")["mcpEnabled"]:
+            open_account_menu(page)
             mcp_switch(page).click()
             expect(mcp_switch(page)).not_to_be_checked()
+            page.keyboard.press("Escape")
         api.delete("/api/mcp/token")
 
 
 def make_token(page: Page) -> str:
     """The MCP token menu, the dialog that asks for its lifetime and the one that shows it."""
-    page.get_by_role("button", name="MCP token", exact=True).click()
-    menu = page.get_by_role("menu")
+    menu = open_mcp_token_menu(page)
     create = menu.get_by_role("menuitem", name="Create", exact=True)
     header = page.locator("header").first
-    shot(page, "tutorial-mcp-token-menu", frame="band", around=[header, menu], highlight=[create])
+    account = page.get_by_role("menu", name="Account", exact=True, include_hidden=True)
+    shot(
+        page,
+        "tutorial-mcp-token-menu",
+        frame="band",
+        around=[header, account, menu],
+        highlight=[create],
+    )
     create.click()
     ask = page.get_by_role("dialog", name="New MCP token")
     ask.get_by_role("button", name="Create", exact=True).click()
@@ -630,12 +618,15 @@ def make_token(page: Page) -> str:
 
 
 def switch_on(page: Page) -> None:
+    menu = open_account_menu(page)
     switch = mcp_switch(page)
     switch.click()
     expect(switch).to_be_checked()
     page.mouse.move(800, 500)
     header = page.locator("header").first
-    shot(page, "tutorial-mcp-switch", frame="band", around=[header], highlight=[switch])
+    shot(page, "tutorial-mcp-switch", frame="band", around=[header, menu], highlight=[switch])
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
 
 
 def propose(mcp_call: McpCall) -> list[int]:

@@ -15,6 +15,8 @@ import pytest
 from playwright.sync_api import Page, expect
 from support.api import Api, commit_new_entries, last_entry_id, rows_by_name
 from support.mcp import McpCall
+from support.pages import open_account_menu
+from support.queue_page import enable_mcp, mcp_switch
 
 from tests.support.docs_shots import GROUP, FixedValues, shot
 
@@ -31,9 +33,7 @@ CHANGE_LOG_NEWEST = datetime(2026, 11, 17, 9, 43, 0, tzinfo=UTC)
 
 def test_queue_proposal(unlocked_page: Page, api: Api, mcp_call: McpCall) -> None:
     page = unlocked_page
-    switch = page.get_by_label("MCP", exact=True)
-    switch.click()
-    expect(switch).to_be_checked()
+    enable_mcp(page)
 
     items = json.loads(mcp_call("list_items", text=PROPOSED))["items"]
     item_id = next(item["id"] for item in items if item["name"] == PROPOSED)
@@ -61,8 +61,12 @@ def test_queue_proposal(unlocked_page: Page, api: Api, mcp_call: McpCall) -> Non
         )
     finally:
         api.post("/api/queue/reject", {"ids": [answer["entryId"]]})
+        menu = open_account_menu(page)
+        switch = mcp_switch(page)
         switch.click()
         expect(switch).not_to_be_checked()
+        page.keyboard.press("Escape")
+        expect(menu).to_be_hidden()
         api.delete("/api/mcp/token")
 
 

@@ -84,8 +84,13 @@ DRAW = f"""marks => {{
   }}
 }}"""
 REMOVE = f"() => document.querySelectorAll('[{OVERLAY}]').forEach(e => e.remove())"
-## a menu or popover grows in, measured before its transition ends its box is too small
-SETTLE = "() => Promise.allSettled(document.getAnimations().map(a => a.finished))"
+## Menus need time to finish growing. The screenshot itself disables repeating animations.
+SETTLE = """() => Promise.allSettled(
+  document.getAnimations()
+    .filter(a => a.playState === 'running'
+      && Number.isFinite(a.effect?.getComputedTiming().endTime))
+    .map(a => a.finished)
+)"""
 
 ## A click that Playwright retries (its target covered, say by a menu still closing) scrolls the
 ## target into view with a forced alignment. A switch's input is three times as wide as the switch
@@ -95,9 +100,11 @@ UNSCROLL_SWITCHES = """() => {
   document.querySelectorAll('.MuiSwitch-root').forEach(root => root.scrollTo(0, 0))
 }"""
 
-## the grid lays out its horizontal scrollbar a moment after its rows show, a shot before that
-## shows one row more at the bottom
+## A wide grid lays out its scrollbar a moment after its rows show.
 GRID_SCROLLBAR = """() => {
+  const viewport = document.querySelector('.ag-grid-viewport')
+  if (!viewport?.querySelector('.ag-row:not(.ag-full-width-row)')) return false
+  if (viewport.scrollWidth <= viewport.clientWidth) return true
   const bar = document.querySelector('.ag-body-horizontal-scroll')
   return bar !== null && bar.getBoundingClientRect().height > 0
 }"""
@@ -121,7 +128,7 @@ def images_dir() -> Path:
 
 
 def wait_for_grid(page: "Page") -> None:
-    """Wait until the grid has laid out its horizontal scrollbar, for a shot of the whole grid."""
+    """Wait for the rows and any horizontal scrollbar before taking a shot."""
     page.wait_for_function(GRID_SCROLLBAR)
 
 

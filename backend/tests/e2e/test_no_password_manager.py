@@ -14,7 +14,15 @@ from typing import Any
 from playwright.sync_api import Locator, Page, Route, expect
 from support.api import Api, rows_by_name
 from support.login import log_in, open_account
-from support.pages import UNLOCK_TIMEOUT, grid, item_cell, pick, search
+from support.pages import (
+    UNLOCK_TIMEOUT,
+    choose_account_action,
+    grid,
+    item_cell,
+    pick,
+    search,
+    select_item_type,
+)
 
 OPT_OUT = {
     "autocomplete": "off",
@@ -57,8 +65,7 @@ def main(page: Page) -> Locator:
 
 
 def open_settings(page: Page) -> None:
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     expect(page.get_by_role("combobox", name="Layout")).to_be_visible()
 
 
@@ -124,6 +131,7 @@ def test_the_dialogs_and_editors_that_take_values_keep_password_managers_out(
 ):
     page = unlocked_page
     item_id = rows_by_name(api)["Airline"]["id"]
+    select_item_type(page, "Logins")
     search(page, "Airline")
 
     ## a cell being edited inline: AG Grid's own text editor

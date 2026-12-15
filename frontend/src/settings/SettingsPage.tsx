@@ -12,6 +12,7 @@ import {
   MenuItem,
   Select,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
@@ -20,18 +21,24 @@ import { DATE_FORMATS, formatDate } from '../shared/format.ts'
 import { NO_PASSWORD_MANAGER } from '../shared/noPasswordManager.ts'
 import { queueQueryKey } from '../api/queue.ts'
 import DeleteDataSection from './DeleteDataSection.tsx'
-import { type DateFormat, type Display, displayQueryKey, saveDisplay, useDisplay } from '../api/settings.ts'
+import { DEFAULT_SECRET_REVEAL_SECONDS, type DateFormat, type Display, displayQueryKey, saveDisplay, useDisplay } from '../api/settings.ts'
 import { type GeneratorOptions, generatorQueryKey, saveDefault, useGenerator } from '../api/generator.ts'
 import GeneratorForm from '../shared/GeneratorForm.tsx'
 import { type Layout, useLayout } from '../theme/layout.tsx'
 import { optionsProblem, refusalOf } from '../shared/generatorRules.ts'
 import Prose from '../theme/Prose.tsx'
 
-const DEFAULT_DISPLAY: Display = { dateFormat: 'system', hideToolNote: false, rareFieldsMax: 0 }
+const DEFAULT_DISPLAY: Display = {
+  dateFormat: 'system',
+  hideToolNote: false,
+  rareFieldsMax: 0,
+  secretRevealSeconds: DEFAULT_SECRET_REVEAL_SECONDS,
+}
+const MAX_SECRET_REVEAL_SECONDS = 3600
 
 const SECTION_SX = { maxWidth: 560, alignItems: 'flex-start' } as const
 
-// How dates and times are shown, kept by the backend for the account and saved as soon as it is picked.
+// The display settings kept by the backend for the account, apart from the browser's layout.
 function DisplaySection() {
   const queryClient = useQueryClient()
   const display = useDisplay()
@@ -39,6 +46,11 @@ function DisplaySection() {
   const layoutLabelId = useId()
   const { layout, setLayout } = useLayout()
   const [failure, setFailure] = useState<string | null>(null)
+  const [revealDraft, setRevealDraft] = useState<string | null>(null)
+  const revealSeconds = display.data?.secretRevealSeconds ?? DEFAULT_SECRET_REVEAL_SECONDS
+  const revealText = revealDraft ?? String(revealSeconds)
+  const revealValue = Number(revealText)
+  const validReveal = /^\d+$/.test(revealText) && revealValue <= MAX_SECRET_REVEAL_SECONDS
   const now = new Date()
 
   // Every page follows a change at once, the answer then confirms it. Only the changed field is sent.
@@ -50,6 +62,16 @@ function DisplaySection() {
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
       await queryClient.invalidateQueries({ queryKey: displayQueryKey })
+    }
+  }
+
+  function saveRevealTimeout() {
+    if (revealDraft === null || !validReveal) {
+      return
+    }
+    setRevealDraft(null)
+    if (revealValue !== revealSeconds) {
+      void change({ secretRevealSeconds: revealValue })
     }
   }
 
@@ -101,6 +123,23 @@ function DisplaySection() {
         />
         <FormHelperText sx={{ ml: 4 }}>The note keeps your templates and settings. Hidden only in the Vault grid.</FormHelperText>
       </FormControl>
+      <TextField
+        type="number"
+        label="Secret reveal timeout (seconds)"
+        value={revealText}
+        disabled={display.isPending}
+        error={!validReveal}
+        helperText={validReveal ? '0 turns the timeout off.' : `Enter a whole number from 0 to ${MAX_SECRET_REVEAL_SECONDS}.`}
+        slotProps={{ htmlInput: { ...NO_PASSWORD_MANAGER, min: 0, max: MAX_SECRET_REVEAL_SECONDS, step: 1 } }}
+        onChange={(event) => setRevealDraft(event.target.value)}
+        onBlur={saveRevealTimeout}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            saveRevealTimeout()
+          }
+        }}
+      />
       {failure !== null && <Alert severity="error">Nothing was saved: {failure}</Alert>}
     </Stack>
   )

@@ -8,7 +8,7 @@ from typing import Literal
 
 import pytest
 from playwright.sync_api import Page, expect
-from support.pages import grid
+from support.pages import choose_account_action, grid, open_account_menu
 
 COOKIE = "bwtidy_color_mode"
 Scheme = Literal["dark", "light"]
@@ -30,9 +30,19 @@ def cookie_value(page: Page) -> str | None:
 
 def choose(page: Page, current: str, choice: str) -> None:
     """Open the color mode menu, which shows CURRENT, and pick CHOICE."""
-    page.get_by_role("button", name=f"Color mode: {current}").click()
+    choose_account_action(page, f"Color mode: {current}")
     page.get_by_role("menuitemradio", name=choice).click()
-    expect(page.get_by_role("button", name=f"Color mode: {choice}")).to_be_visible()
+    menu = page.get_by_role("menu", name="Account", exact=True)
+    expect(menu.get_by_role("menuitem", name=f"Color mode: {choice}")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+
+
+def expect_mode(page: Page, mode: str) -> None:
+    menu = open_account_menu(page)
+    expect(menu.get_by_role("menuitem", name=f"Color mode: {mode}")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
 
 
 @pytest.mark.parametrize(("scheme", "background"), [("dark", DARK), ("light", LIGHT)])
@@ -44,7 +54,7 @@ def test_system_is_the_default_and_the_browser_decides(
 
     expect(page.locator("body")).to_have_css("background-color", background)
     assert cookie_value(page) is None
-    page.get_by_role("button", name="Color mode: System").click()
+    choose_account_action(page, "Color mode: System")
     for name, checked in [("System", "true"), ("Light", "false"), ("Dark", "false")]:
         item = page.get_by_role("menuitemradio", name=name)
         expect(item).to_have_attribute("aria-checked", checked)
@@ -66,7 +76,7 @@ def test_dark_and_light_are_kept_over_a_reload(unlocked_page: Page):
 
     page.reload()
     grid(page)
-    expect(page.get_by_role("button", name="Color mode: Dark")).to_be_visible()
+    expect_mode(page, "Dark")
     expect(body).to_have_css("background-color", DARK)
 
     choose(page, "Dark", "Light")
@@ -95,4 +105,4 @@ def test_the_choice_wins_over_the_browser_and_system_gives_the_browser_back(unlo
     page.reload()
     grid(page)
     expect(page.locator("body")).to_have_css("background-color", DARK)
-    expect(page.get_by_role("button", name="Color mode: System")).to_be_visible()
+    expect_mode(page, "System")

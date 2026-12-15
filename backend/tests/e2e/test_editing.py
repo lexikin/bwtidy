@@ -25,6 +25,7 @@ from support.pages import (
     pick,
     row,
     search,
+    show_all_vault_columns,
     type_into,
 )
 
@@ -111,8 +112,8 @@ def delete_collection_elsewhere(organization_id: str, collection_id: str) -> Non
     )
 
 
-def test_enter_edits_a_text_cell(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_enter_edits_a_text_cell(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Home Assistant"]["id"]
     search(page, "Home Assistant")
     type_into(page, item_id, "login.username", "reader-e2e")
@@ -120,8 +121,8 @@ def test_enter_edits_a_text_cell(unlocked_page: Page, api: Api):
     assert saved(page, api, "Home Assistant")["login.username"] == "reader-e2e"
 
 
-def test_double_click_edits_a_custom_field(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_double_click_edits_a_custom_field(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Server sudo"]["id"]
     search(page, "Server sudo")
     target = item_cell(page, item_id, "fields.infra")
@@ -132,8 +133,8 @@ def test_double_click_edits_a_custom_field(unlocked_page: Page, api: Api):
     assert saved(page, api, "Server sudo")["fields.infra"] == "infra-e2e"
 
 
-def test_notes_open_a_larger_text_box(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_notes_open_a_larger_text_box(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Office license key"]["id"]
     search(page, "Office license key")
     target = item_cell(page, item_id, "notes")
@@ -147,8 +148,8 @@ def test_notes_open_a_larger_text_box(unlocked_page: Page, api: Api):
     assert saved(page, api, "Office license key")["notes"] == "First line\nSecond line from e2e"
 
 
-def test_the_favorite_checkbox_makes_an_item_a_favorite(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_favorite_checkbox_makes_an_item_a_favorite(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Phone backup"]["id"]
     search(page, "Phone backup")
     target = item_cell(page, item_id, "favorite")
@@ -161,8 +162,8 @@ def test_the_favorite_checkbox_makes_an_item_a_favorite(unlocked_page: Page, api
     assert saved(page, api, "Phone backup")["favorite"] is True
 
 
-def test_the_list_editor_adds_a_uri(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_list_editor_adds_a_uri(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     before = rows_by_name(api)["Music service"]
     search(page, "Music service")
     item_cell(page, before["id"], "login.uris").dblclick()
@@ -182,8 +183,8 @@ def choose_folder(page: Page, name: str) -> None:
     pick(page.get_by_role("dialog"), "Folder", name)
 
 
-def test_the_folder_dialog_moves_an_item_to_a_folder(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_folder_dialog_moves_an_item_to_a_folder(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Tax agency"]["id"]
     search(page, "Tax agency")
     item_cell(page, item_id, "folder").dblclick()
@@ -193,8 +194,8 @@ def test_the_folder_dialog_moves_an_item_to_a_folder(unlocked_page: Page, api: A
     assert saved(page, api, "Tax agency")["folder"] == "Home"
 
 
-def test_the_folder_dialog_makes_a_new_folder(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_folder_dialog_makes_a_new_folder(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Health portal"]["id"]
     search(page, "Health portal")
     item_cell(page, item_id, "folder").dblclick()
@@ -206,8 +207,8 @@ def test_the_folder_dialog_makes_a_new_folder(unlocked_page: Page, api: Api):
     assert saved(page, api, "Health portal")["folder"] == "Health e2e"
 
 
-def test_the_folder_label_sits_on_the_frame(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_folder_label_sits_on_the_frame(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Shoe shop"]["id"]
     search(page, "Shoe shop")
     item_cell(page, item_id, "folder").dblclick()
@@ -218,8 +219,8 @@ def test_the_folder_label_sits_on_the_frame(unlocked_page: Page, api: Api):
     dialog.get_by_role("button", name="Cancel").click()
 
 
-def test_the_collections_dialog_adds_a_collection(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_collections_dialog_adds_a_collection(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Kids school app"]["id"]
     search(page, "Kids school app")
     item_cell(page, item_id, "collections").dblclick()
@@ -231,8 +232,8 @@ def test_the_collections_dialog_adds_a_collection(unlocked_page: Page, api: Api)
     assert sorted(saved(page, api, "Kids school app")["collections"]) == ["Shared", "Youth"]
 
 
-def test_the_collections_dialog_offers_a_collection_no_item_is_in(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_collections_dialog_offers_a_collection_no_item_is_in(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     ## a new name every run: a killed run leaves its collection behind, and a second one of the
     ## same name would match the label twice
     name = f"Empty e2e {uuid.uuid4().hex[:8]}"
@@ -241,6 +242,7 @@ def test_the_collections_dialog_offers_a_collection_no_item_is_in(unlocked_page:
         sync_the_app(api)
         page.reload()
         grid(page)
+        show_all_vault_columns(page)
         item_id = rows_by_name(api)["Family streaming"]["id"]
         search(page, "Family streaming")
         item_cell(page, item_id, "collections").dblclick()
@@ -255,8 +257,8 @@ def test_the_collections_dialog_offers_a_collection_no_item_is_in(unlocked_page:
     assert not any(name in organization["collections"] for organization in listed)
 
 
-def test_the_organization_dialog_says_a_collection_is_needed(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_organization_dialog_says_a_collection_is_needed(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Photo sharing"]["id"]
     search(page, "Photo sharing")
     item_cell(page, item_id, "organization").dblclick()
@@ -275,8 +277,10 @@ def test_the_organization_dialog_says_a_collection_is_needed(unlocked_page: Page
     expect(item_cell(page, item_id, "organization")).to_have_text("")
 
 
-def test_the_organization_dialog_moves_an_item_into_the_organization(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_organization_dialog_moves_an_item_into_the_organization(
+    wide_vault_page: Page, api: Api
+):
+    page = wide_vault_page
     item_id = rows_by_name(api)["SIM PIN"]["id"]
     search(page, "SIM PIN")
     item_cell(page, item_id, "organization").dblclick()
@@ -289,8 +293,8 @@ def test_the_organization_dialog_moves_an_item_into_the_organization(unlocked_pa
     assert (cells["organization"], cells["collections"]) == ("Family", ["Shared"])
 
 
-def test_the_secret_dialog_is_never_prefilled(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_secret_dialog_is_never_prefilled(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Airline"]["id"]
     search(page, "Airline")
     item_cell(page, item_id, "login.password").dblclick()
@@ -300,8 +304,10 @@ def test_the_secret_dialog_is_never_prefilled(unlocked_page: Page, api: Api):
     dialog.get_by_role("button", name="Cancel").click()
 
 
-def test_the_secret_dialog_warns_when_the_field_is_text_on_its_item(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_secret_dialog_warns_when_the_field_is_text_on_its_item(
+    wide_vault_page: Page, api: Api
+):
+    page = wide_vault_page
     column = "fields.token"
     rows = rows_by_name(api)
     item = rows["Family grocery account"]
@@ -327,6 +333,7 @@ def test_the_secret_dialog_warns_when_the_field_is_text_on_its_item(unlocked_pag
     assert column in fresh["emptyTextFields"]
     page.reload()
     grid(page)
+    show_all_vault_columns(page)
     search(page, "Family grocery account")
     item_cell(page, item["id"], column).dblclick()
     dialog = page.get_by_role("dialog")
@@ -359,8 +366,8 @@ def test_the_secret_dialog_warns_when_the_field_is_text_on_its_item(unlocked_pag
     dialog.get_by_role("button", name="Cancel").click()
 
 
-def test_a_boolean_field_in_a_secret_column_gets_a_checkbox(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_boolean_field_in_a_secret_column_gets_a_checkbox(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     column = "fields.token"
     item = rows_by_name(api)["Tax agency"]
     ## Code forge API has a hidden field of this name, so the whole column is secret
@@ -383,6 +390,7 @@ def test_a_boolean_field_in_a_secret_column_gets_a_checkbox(unlocked_page: Page,
     assert column in rows_by_name(api)["Tax agency"]["booleanFields"]
     page.reload()
     grid(page)
+    show_all_vault_columns(page)
     search(page, "Tax agency")
     item_cell(page, item["id"], column).click(button="right")
     menu = page.get_by_role("menu")
@@ -406,8 +414,8 @@ def menu_action(page: Page, item_id: str, column: str, action: str) -> None:
     page.get_by_role("menuitem", name=action, exact=True).click()
 
 
-def test_remove_value_empties_a_cell(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_remove_value_empties_a_cell(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Car insurance"]["id"]
     search(page, "Car insurance")
     menu_action(page, item_id, "login.username", "Remove value")
@@ -426,8 +434,8 @@ def add_field(page: Page, item_id: str, name: str, value: str, field_type: str) 
     expect(dialog).to_have_count(0)
 
 
-def test_add_field_adds_a_text_field(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_add_field_adds_a_text_field(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Water and waste"]["id"]
     search(page, "Water and waste")
     add_field(page, item_id, "Customer number e2e", "4711", "Text")
@@ -435,8 +443,8 @@ def test_add_field_adds_a_text_field(unlocked_page: Page, api: Api):
     assert saved(page, api, "Water and waste")["fields.Customer number e2e"] == "4711"
 
 
-def test_add_field_adds_a_hidden_field(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_add_field_adds_a_hidden_field(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Grocery delivery"]["id"]
     search(page, "Grocery delivery")
     add_field(page, item_id, "Door pin e2e", "hidden-e2e-value", "Hidden")
@@ -447,9 +455,9 @@ def test_add_field_adds_a_hidden_field(unlocked_page: Page, api: Api):
 
 
 def test_the_secret_dialog_warns_when_a_queued_add_field_makes_the_field_text(
-    unlocked_page: Page, api: Api
+    wide_vault_page: Page, api: Api
 ):
-    page = unlocked_page
+    page = wide_vault_page
     column = "fields.token"
     name = "Youth bank"
     item_id = rows_by_name(api)[name]["id"]
@@ -484,8 +492,8 @@ def test_the_secret_dialog_warns_when_a_queued_add_field_makes_the_field_text(
         )
 
 
-def test_move_to_trash_asks_first(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_move_to_trash_asks_first(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Conference room booking"]["id"]
     search(page, "Conference room booking")
     menu_action(page, item_id, "name", "Move to trash")
@@ -498,8 +506,8 @@ def test_move_to_trash_asks_first(unlocked_page: Page, api: Api):
     assert item_id in trashed_ids(), "the item is not in the trash"
 
 
-def test_an_edit_of_an_item_changed_elsewhere_is_refused(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_an_edit_of_an_item_changed_elsewhere_is_refused(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     rows = rows_by_name(api)
     changed = rows["Proxmox"]
     fixture_notes = changed["cells"].get("notes")
@@ -549,6 +557,7 @@ def give_notes(page: Page, api: Api, name: str) -> str:
     )
     page.reload()
     grid(page)
+    show_all_vault_columns(page)
     search(page, name)
     return item["id"]
 
@@ -590,8 +599,8 @@ def committed(api: Api, after: int, count: int) -> None:
 ## page: the second change must not fail as changed since it was queued. Each change is
 ## committed by the auto-commit before the next is made, the grid holds the item as the commit
 ## before left it or, when it did not reload yet, as it was before.
-def test_a_password_and_then_a_removal_of_the_notes_both_apply(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_password_and_then_a_removal_of_the_notes_both_apply(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     name = "Youth mail"
     item_id = give_notes(page, api, name)
     value = f"e2e-{uuid.uuid4().hex}"
@@ -606,8 +615,8 @@ def test_a_password_and_then_a_removal_of_the_notes_both_apply(unlocked_page: Pa
     assert secret_is(api, item, "login.password", value), "the password is not the new one"
 
 
-def test_a_removal_of_the_notes_and_then_a_password_both_apply(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_removal_of_the_notes_and_then_a_password_both_apply(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     name = "Home router"
     item_id = give_notes(page, api, name)
     value = f"e2e-{uuid.uuid4().hex}"
@@ -622,8 +631,8 @@ def test_a_removal_of_the_notes_and_then_a_password_both_apply(unlocked_page: Pa
     assert secret_is(api, item, "login.password", value), "the password is not the new one"
 
 
-def test_a_username_and_then_the_notes_both_apply(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_username_and_then_the_notes_both_apply(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     name = "Gaming desktop"
     item_id = rows_by_name(api)[name]["id"]
     search(page, name)
@@ -644,8 +653,8 @@ def tool_note_row(page: Page, api: Api) -> str:
     return item_id
 
 
-def test_the_tool_note_opens_no_editor(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_tool_note_opens_no_editor(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = tool_note_row(page, api)
     for column in ("name", "notes", "folder", "favorite"):
         item_cell(page, item_id, column).dblclick()
@@ -657,8 +666,8 @@ def test_the_tool_note_opens_no_editor(unlocked_page: Page, api: Api):
         expect(editor(page)).to_have_count(0)
 
 
-def test_the_tool_note_menu_has_every_action_disabled(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_the_tool_note_menu_has_every_action_disabled(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = tool_note_row(page, api)
     item_cell(page, item_id, "notes").click(button="right")
     items = page.get_by_role("menuitem")
@@ -668,8 +677,8 @@ def test_the_tool_note_menu_has_every_action_disabled(unlocked_page: Page, api: 
     expect(page.get_by_role("menuitem", name="Remove value")).to_have_count(0)
 
 
-def test_a_template_saves_although_the_note_is_read_only(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_template_saves_although_the_note_is_read_only(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     page.get_by_role("button", name="Types", exact=True).click()
     page.get_by_role("button", name="New template").click()
     dialog = page.get_by_role("dialog")

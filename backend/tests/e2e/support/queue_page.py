@@ -7,19 +7,23 @@ from typing import Any
 from playwright.sync_api import Locator, Page, expect
 
 from support.mcp import McpCall
+from support.pages import open_account_menu
 
 ## an approval makes a backup (about 18 s on the dev vault), writes and reloads the vault
 APPROVE_TIMEOUT = 120_000
 
 
 def mcp_switch(page: Page) -> Locator:
-    return page.get_by_label("MCP", exact=True)
+    return page.get_by_role("menuitemcheckbox", name="MCP", exact=True)
 
 
 def enable_mcp(page: Page) -> None:
     """Click the switch and wait for the server's answer, which sets its state."""
+    menu = open_account_menu(page)
     mcp_switch(page).click()
     expect(mcp_switch(page)).to_be_checked()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
 
 
 def item_id(mcp_call: McpCall, name: str) -> str:

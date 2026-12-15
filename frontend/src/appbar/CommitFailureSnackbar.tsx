@@ -9,6 +9,11 @@ export default function CommitFailureSnackbar() {
       open={failure !== null}
       onClose={(_, reason) => reason !== 'clickaway' && closeFailure()}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      sx={(theme) => ({
+        zIndex: theme.zIndex.modal - 1,
+        pointerEvents: 'none',
+        '& .MuiAlert-action': { pointerEvents: 'auto' },
+      })}
     >
       {failure ? (
         <Alert severity="error" variant="filled" onClose={closeFailure} sx={{ maxWidth: 640 }}>

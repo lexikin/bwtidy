@@ -7,12 +7,13 @@ its shot. The test then rejects it and sets the auto-commit back. The fixture va
 the item back when the rename was written all the same.
 """
 
+import re
 from collections.abc import Iterator
 
 import pytest
 from playwright.sync_api import Page, expect
-from support.api import Api
-from support.pages import cell, settle
+from support.api import Api, rows_by_name
+from support.pages import item_cell, settle
 
 from tests.support.docs_shots import shot
 
@@ -39,7 +40,9 @@ def slow_auto_commit(api: Api) -> Iterator[None]:
 
 def test_rename_attachment(unlocked_page: Page, api: Api, slow_auto_commit: None) -> None:
     page = unlocked_page
-    attachments = cell(page, ITEM, "attachments")
+    page.get_by_role("combobox", name="Search vault", exact=True).fill(ITEM)
+    page.get_by_role("option", name=re.compile(rf"^{re.escape(ITEM)}\b")).click()
+    attachments = item_cell(page, rows_by_name(api)[ITEM]["id"], "attachments")
     settle(page)
     attachments.click(button="right")
     menu = page.get_by_role("menu")

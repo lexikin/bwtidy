@@ -16,7 +16,12 @@ const columns: GridColumn[] = [
   column('card.number', 'card'),
 ]
 
-function renderChooser(hidden: string[], onChange = vi.fn(), onSelected = vi.fn()) {
+function renderChooser(hidden: string[], rareOff = false) {
+  const onChange = vi.fn()
+  const onSelected = vi.fn()
+  const onHideEmpty = vi.fn()
+  const onHideRare = vi.fn()
+  const onShowQueued = vi.fn()
   const view = render(
     <ColumnChooser
       columns={columns}
@@ -25,10 +30,17 @@ function renderChooser(hidden: string[], onChange = vi.fn(), onSelected = vi.fn(
       selected={new Set()}
       onSelected={onSelected}
       onMergeSelected={vi.fn()}
+      hideEmpty={false}
+      onHideEmpty={onHideEmpty}
+      hideRare={!rareOff}
+      onHideRare={onHideRare}
+      rareOff={rareOff}
+      showQueued
+      onShowQueued={onShowQueued}
     />,
   )
   fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
-  return { ...view, onChange, onSelected }
+  return { ...view, onChange, onSelected, onHideEmpty, onHideRare, onShowQueued }
 }
 
 function groupBox(label: string) {
@@ -43,6 +55,24 @@ function lastHidden(onChange: ReturnType<typeof vi.fn>): string[] {
   expect(onChange).toHaveBeenCalledTimes(1)
   return [...(onChange.mock.calls[0][0] as Set<string>)].sort()
 }
+
+test('Columns focuses its search and contains the view settings switches', () => {
+  const { onHideEmpty, onHideRare, onShowQueued } = renderChooser([])
+  const chooser = within(screen.getByRole('dialog', { name: 'Columns' }))
+  expect(chooser.getByRole('textbox', { name: 'Find column' })).toHaveFocus()
+
+  fireEvent.click(chooser.getByRole('switch', { name: 'Hide empty columns' }))
+  expect(onHideEmpty).toHaveBeenCalledWith(true)
+  fireEvent.click(chooser.getByRole('switch', { name: 'Hide rare field columns' }))
+  expect(onHideRare).toHaveBeenCalledWith(false)
+  fireEvent.click(chooser.getByRole('switch', { name: 'Show queued changes' }))
+  expect(onShowQueued).toHaveBeenCalledWith(false)
+})
+
+test('Hide rare field columns is disabled while Rare fields is off', () => {
+  renderChooser([], true)
+  expect(screen.getByRole('switch', { name: 'Hide rare field columns' })).toBeDisabled()
+})
 
 test('unchecking Login hides every login column in one change', () => {
   const { onChange } = renderChooser([])

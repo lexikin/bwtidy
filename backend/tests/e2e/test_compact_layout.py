@@ -9,7 +9,7 @@ vault.
 """
 
 from playwright.sync_api import Locator, Page, expect
-from support.pages import grid, pick
+from support.pages import choose_account_action, grid, pick
 
 
 def change_log_box(page: Page) -> Locator:
@@ -35,8 +35,7 @@ def stored_layout(page: Page) -> str | None:
 
 
 def choose_layout(page: Page, option: str) -> None:
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     pick(page, "Layout", option)
     expect(page.get_by_role("combobox", name="Layout")).to_have_text(option)
 

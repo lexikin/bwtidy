@@ -8,7 +8,15 @@ from typing import Any
 import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import COMMIT_TIMEOUT, Api
-from support.pages import cell, grid, point_at, shown_tooltip
+from support.pages import (
+    cell,
+    grid,
+    open_column_chooser,
+    point_at,
+    show_all_vault_columns,
+    show_template,
+    shown_tooltip,
+)
 
 from tests.support.section_changes import template_changes
 
@@ -48,6 +56,8 @@ def suffix_page(unlocked_page: Page, api: Api) -> Iterator[Page]:
     save_templates(api, [*before, TEMPLATE])
     unlocked_page.reload()
     grid(unlocked_page)
+    show_all_vault_columns(unlocked_page)
+    show_template(unlocked_page)
     yield unlocked_page
     save_templates(api, before)
 
@@ -80,13 +90,12 @@ def scroll_grid(page: Page, to_end: bool) -> None:
 
 def set_columns(page: Page, columns: list[str], visible: bool) -> None:
     """Tick or untick the columns in the column chooser, then close it."""
-    page.get_by_role("button", name="Columns").click()
-    chooser = page.get_by_role("presentation").filter(has=page.get_by_label("Find column"))
+    chooser = open_column_chooser(page)
     for column in columns:
         chooser.get_by_label(column, exact=True).set_checked(visible)
     page.keyboard.press("Escape")
     ## the popover fades out, its backdrop would take the mouse until it is gone
-    expect(page.get_by_label("Find column")).to_have_count(0)
+    expect(chooser).to_be_hidden()
 
 
 def test_hidden_type_and_template_show_after_the_name(suffix_page: Page):

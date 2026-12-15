@@ -10,9 +10,16 @@ import httpx2 as httpx
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
+
+from support.pages import choose_account_action
 
 McpCall = Callable[..., str]
+
+
+def open_mcp_token_menu(page: Page) -> Locator:
+    choose_account_action(page, "MCP token")
+    return page.get_by_role("menu", name="MCP token", exact=True)
 
 
 def create_mcp_token(page: Page, expiry: str = "90 days") -> str:
@@ -21,8 +28,9 @@ def create_mcp_token(page: Page, expiry: str = "90 days") -> str:
     expiry is the lifetime picked in the dialog that asks for it. The dialog that shows the
     token once is closed again. Never print the token.
     """
-    page.get_by_role("button", name="MCP token", exact=True).click()
-    page.get_by_role("menuitem", name=re.compile(r"^(Create|Replace)$")).click()
+    open_mcp_token_menu(page).get_by_role(
+        "menuitem", name=re.compile(r"^(Create|Replace)$")
+    ).click()
     ask = page.get_by_role("dialog", name="New MCP token")
     ask.get_by_role("radio", name=expiry, exact=True).check()
     ask.get_by_role("button", name="Create", exact=True).click()

@@ -1,119 +1,131 @@
-import type { CellValue, GridRow } from '../api/grid.ts'
+import { type CellValue, type GridColumn, type GridRow, TEMPLATE_COLUMN } from '../api/grid.ts'
+import type { TemplateMatches } from '../api/templates.ts'
 import { TYPE_LABELS } from '../shared/templateRules.ts'
+import { isMasked } from '../shared/values.ts'
+import type { CellFormats } from './formats.ts'
+import { shownScore } from './matches.ts'
+import { RARE_FIELDS_COLUMN, rareEntries } from './rareFields.ts'
 
-// Empty string means "no filter". NONE matches items without a value.
-export const NONE = '\u0000none'
+export const FORMAT_OFF = 'off'
+export const FORMAT_PARTIAL = 'partial'
 
-export interface Filters {
-  text: string
-  type: string
-  folder: string
-  organization: string
-  collection: string
+export type FormatFilter = '' | typeof FORMAT_OFF | typeof FORMAT_PARTIAL
+
+export const FORMAT_FILTER_LABELS: Record<FormatFilter, string> = {
+  '': 'All',
+  [FORMAT_OFF]: 'Off their format',
+  [FORMAT_PARTIAL]: 'Partial',
 }
 
-export const noFilters: Filters = { text: '', type: '', folder: '', organization: '', collection: '' }
-
-export interface FilterOptions {
-  type: string[]
-  folder: string[]
-  organization: string[]
-  collection: string[]
+export interface ColumnFilter {
+  search: string
+  values: readonly string[] | null
+  format: FormatFilter
 }
 
-function sorted(values: Iterable<string>): string[] {
-  return [...values].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+export interface ColumnFilterOption {
+  value: string
+  label: string
 }
 
-export function filterOptions(rows: GridRow[]): FilterOptions {
-  const sets = { type: new Set<string>(), folder: new Set<string>(), organization: new Set<string>(), collection: new Set<string>() }
-  for (const { cells } of rows) {
-    for (const key of ['type', 'folder', 'organization'] as const) {
-      const value = cells[key]
-      if (typeof value === 'string') {
-        sets[key].add(value)
+const blankLabels: ReadonlyMap<string, string> = new Map([
+  ['folder', 'No folder'],
+  ['organization', 'Personal'],
+  ['collections', 'No collection'],
+  [TEMPLATE_COLUMN, 'No template'],
+])
+
+interface FilterValues {
+  options: ColumnFilterOption[]
+  text: string[]
+}
+
+function readableValue(value: string | number | boolean): string {
+  return typeof value === 'boolean' ? (value ? 'True' : 'False') : String(value)
+}
+
+function filterValues(columnId: string, values: readonly (CellValue | undefined)[]): FilterValues {
+  const options: ColumnFilterOption[] = []
+  const text: string[] = []
+  for (const value of values) {
+    if (isMasked(value)) {
+      options.push({ value: 'hidden', label: '(Hidden)' })
+    } else if (value !== undefined && value !== '') {
+      for (const part of Array.isArray(value) ? value : [value]) {
+        const label = columnId === 'type' && typeof part === 'string' ? (TYPE_LABELS[part] ?? part) : readableValue(part)
+        options.push({ value: `value:${JSON.stringify(part)}`, label })
+        text.push(label)
       }
     }
-    const collections = cells.collections
-    if (Array.isArray(collections)) {
-      for (const name of collections) {
-        sets.collection.add(name)
-      }
+  }
+  if (options.length === 0) {
+    options.push({ value: 'blank', label: blankLabels.get(columnId) ?? '(Blanks)' })
+  }
+  return { options, text }
+}
+
+export function columnFilterValues(
+  row: GridRow,
+  columnId: string,
+  matches: TemplateMatches | undefined,
+  rareColumns: readonly GridColumn[],
+): FilterValues {
+  if (columnId === TEMPLATE_COLUMN) {
+    const match = matches?.[row.id]
+    const score = shownScore(match)
+    if (match?.match) {
+      return filterValues(columnId, [match.match])
     }
-  }
-  const typeOrder = Object.keys(TYPE_LABELS)
-  return {
-    type: [...sets.type].sort((a, b) => typeOrder.indexOf(a) - typeOrder.indexOf(b)),
-    folder: sorted(sets.folder),
-    organization: sorted(sets.organization),
-    collection: sorted(sets.collection),
-  }
-}
-
-function matchesSingle(value: CellValue | undefined, wanted: string): boolean {
-  if (wanted === '') {
-    return true
-  }
-  if (wanted === NONE) {
-    return value === undefined
-  }
-  return value === wanted
-}
-
-function matchesCollection(value: CellValue | undefined, wanted: string): boolean {
-  if (wanted === '') {
-    return true
-  }
-  const names = Array.isArray(value) ? value : []
-  return wanted === NONE ? names.length === 0 : names.includes(wanted)
-}
-
-// Secret cells are masked objects and never searched.
-function searchText(row: GridRow): string {
-  const parts: string[] = []
-  for (const value of Object.values(row.cells)) {
-    if (typeof value === 'string') {
-      parts.push(value)
-    } else if (Array.isArray(value)) {
-      parts.push(...value)
+    if (score) {
+      const label = `Near misses of ${score.template}`
+      return { options: [{ value: `near:${score.template}`, label }], text: [label] }
     }
+    return filterValues(columnId, [])
   }
-  return parts.join('\n').toLowerCase()
+  if (columnId === RARE_FIELDS_COLUMN) {
+    return filterValues(columnId, rareEntries(row, rareColumns).map((entry) => entry.value))
+  }
+  const value = row.cells[columnId]
+  const boolean = columnId === 'favorite' || columnId === 'reprompt' || row.booleanFields?.includes(columnId)
+  return filterValues(columnId, [value ?? (boolean ? false : undefined)])
 }
 
 export function searchWords(text: string): string[] {
   return text.toLowerCase().split(/\s+/).filter(Boolean)
 }
 
-// True when the cell holds a string (or a list element) containing a search word.
-// Secret cells are masked objects and never match.
-export function cellMatchesSearch(value: CellValue | undefined, words: string[]): boolean {
+export function matchesColumnSearch(text: readonly string[], words: readonly string[]): boolean {
   if (words.length === 0) {
-    return false
+    return true
   }
-  const texts = typeof value === 'string' ? [value] : Array.isArray(value) ? value : []
-  return texts.some((text) => {
-    const lower = text.toLowerCase()
-    return words.some((word) => lower.includes(word))
-  })
+  const lower = text.map((part) => part.toLowerCase())
+  return words.every((word) => lower.some((part) => part.includes(word)))
 }
 
-export function filterRows(rows: GridRow[], filters: Filters): GridRow[] {
-  const words = searchWords(filters.text)
-  return rows.filter((row) => {
-    const { cells } = row
-    if (
-      !matchesSingle(cells.type, filters.type) ||
-      !matchesSingle(cells.folder, filters.folder) ||
-      !matchesSingle(cells.organization, filters.organization) ||
-      !matchesCollection(cells.collections, filters.collection)
-    ) {
-      return false
+export function filterRows(
+  rows: GridRow[],
+  filters: ReadonlyMap<string, ColumnFilter>,
+  matches: TemplateMatches | undefined,
+  formats: CellFormats,
+  rareColumns: readonly GridColumn[],
+): GridRow[] {
+  if (filters.size === 0) {
+    return rows
+  }
+  const entries = Array.from(filters, ([columnId, filter]) => ({
+    columnId,
+    words: searchWords(filter.search),
+    selected: filter.values === null ? null : new Set(filter.values),
+    format: filter.format,
+  }))
+  return rows.filter((row) => entries.every(({ columnId, words, selected, format }) => {
+    if (format) {
+      const level = formats.get(row.id)?.get(columnId)?.level
+      if (level !== 'partial' && !(level === 'none' && format === FORMAT_OFF)) {
+        return false
+      }
     }
-    if (words.length === 0) {
-      return true
-    }
-    const text = searchText(row)
-    return words.every((word) => text.includes(word))
-  })
+    const { options, text } = columnFilterValues(row, columnId, matches, rareColumns)
+    return (selected === null || options.some((option) => selected.has(option.value))) && matchesColumnSearch(text, words)
+  }))
 }

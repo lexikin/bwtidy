@@ -50,7 +50,7 @@ test('the prompt shows while the session asks, with a masked field that password
 test('no prompt when the session does not ask', async () => {
   mockApp(() => false)
   renderWithQuery(<App />)
-  await screen.findByRole('button', { name: 'Log out' })
+  await screen.findByRole('button', { name: 'Account menu' })
   expect(screen.queryByRole('region', { name: PROMPT })).not.toBeInTheDocument()
 })
 

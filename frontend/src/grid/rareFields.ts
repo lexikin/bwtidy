@@ -5,7 +5,6 @@ import { type CellValue, type ColumnGroup, type GridColumn, type GridRow, isTool
 import { isMasked, MASK } from '../shared/values.ts'
 import { shortColumnLabel } from './labels.ts'
 import { hasValue } from './columnValues.ts'
-import { cellMatchesSearch } from './filters.ts'
 
 // The grid's own column, like the template column. A coordinate is a fixed path or fields.<name>, so it never collides.
 export const RARE_FIELDS_COLUMN = 'rareFields'
@@ -116,9 +115,4 @@ export function rareText(entries: readonly RareEntry[]): string {
   }
   const parts = entries.map((entry) => jsonKey(entry.key) + (isMasked(entry.value) ? MASK : jsonValue(entry.value)))
   return `{ ${parts.join(', ')} }`
-}
-
-// Like a text cell: a shown value (never a secret one) holds a search word.
-export function rareMatchesSearch(entries: readonly RareEntry[], words: string[]): boolean {
-  return entries.some((entry) => cellMatchesSearch(entry.value, words))
 }

@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import BrowserContext, ConsoleMessage, Page, expect
-from support.pages import grid
+from support.pages import ROW, choose_account_action, grid
 
 BLOCKED = re.compile(r"Content Security Policy|Refused to", re.IGNORECASE)
 
@@ -83,14 +83,14 @@ def test_the_policy_blocks_nothing_of_the_app(unlocked_page: Page):
     found = violations(page)
     page.reload()
     grid(page)
-    page.get_by_role("button", name="Color mode: System").click()
+    choose_account_action(page, "Color mode: System")
     page.get_by_role("menuitemradio", name="Dark").click()
     page.reload()
     grid(page)
     assert page.evaluate("document.documentElement.style.colorScheme") == "dark"
-    page.locator(".ag-row").first.locator(".ag-cell").first.dblclick()
+    page.locator(ROW).first.locator(".ag-cell").first.dblclick()
     page.keyboard.press("Escape")
-    page.get_by_role("button", name="Color mode: Dark").click()
+    choose_account_action(page, "Color mode: Dark")
     page.get_by_role("menuitemradio", name="System").click()
     assert found == []
 

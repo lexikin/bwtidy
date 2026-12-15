@@ -50,4 +50,4 @@ def test_log_out_of_bitwarden_after_the_session_ended(unlocked_page: Page):
 
     web_login(page)
     assert web_login_done(page)
-    expect(page.get_by_role("button", name="Log out", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Account menu", exact=True)).to_be_visible()

@@ -13,7 +13,15 @@ from typing import Any
 import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import COMMIT_TIMEOUT, Api, rows_by_name
-from support.pages import grid, hover_tooltip, item_cell, pick, search
+from support.pages import (
+    filter_format,
+    grid,
+    hover_tooltip,
+    item_cell,
+    search,
+    select_item_type,
+    show_template,
+)
 from support.vault_items import save_templates, wait_templates_saved
 
 from tests.support.section_changes import add_datatype, datatype_changes
@@ -69,6 +77,7 @@ def pin_item(unlocked_page: Page, api: Api) -> Iterator[str]:
     write_field(api, {"kind": "setLeaf", "column": COLUMN, "value": "1234"})
     unlocked_page.reload()
     grid(unlocked_page)
+    select_item_type(unlocked_page, "Secure notes")
     yield rows_by_name(api)[ITEM]["id"]
     api.wait_saved()
     write_field(api, {"kind": "removeLeaf", "column": COLUMN})
@@ -94,6 +103,7 @@ def test_a_value_off_its_format_warns_saves_and_is_a_near_miss(
     unlocked_page: Page, api: Api, pin_item: str
 ):
     page = unlocked_page
+    show_template(page)
     search(page, ITEM)
     template = item_cell(page, pin_item, "template")
     field = item_cell(page, pin_item, COLUMN)
@@ -109,9 +119,9 @@ def test_a_value_off_its_format_warns_saves_and_is_a_near_miss(
     expect(tooltip).to_contain_text(f"Off format for {TEMPLATE}:")
     expect(tooltip).to_contain_text(BULLET)
 
-    pick(page, "Format", "Off their format")
+    filter_format(page, COLUMN, "Off their format")
     expect(template).to_be_visible()
-    pick(page, "Format", "All")
+    filter_format(page, COLUMN, "All")
 
     edit(page, field, "1234", "matches format")
     api.wait_saved()

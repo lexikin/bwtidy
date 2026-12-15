@@ -15,7 +15,17 @@ from playwright.sync_api import Page, expect
 from support.api import COMMIT_TIMEOUT, Api, rows_by_name
 from support.elsewhere import edit_notes_elsewhere, put_notes_back_elsewhere
 from support.login import PASSWORD, log_out, unlock
-from support.pages import MASK, QUEUED, UNLOCK_TIMEOUT, grid, item_cell, row, search, type_into
+from support.pages import (
+    MASK,
+    QUEUED,
+    UNLOCK_TIMEOUT,
+    grid,
+    item_cell,
+    row,
+    search,
+    show_all_vault_columns,
+    type_into,
+)
 
 pytestmark = pytest.mark.usefixtures("file_put_back")
 
@@ -31,7 +41,7 @@ def unsaved_edits(page: Page, count: int):
 
 
 @pytest.fixture
-def auto_commit(unlocked_page: Page, api: Api) -> Iterator[Callable[[int], None]]:
+def auto_commit(wide_vault_page: Page, api: Api) -> Iterator[Callable[[int], None]]:
     """Set afterSeconds for the test, the old settings come back afterwards."""
     before = api.get("/api/queue/auto-commit")
     settings = {"afterSeconds": before["afterSeconds"], "maxEntries": before["maxEntries"]}
@@ -48,8 +58,8 @@ def auto_commit(unlocked_page: Page, api: Api) -> Iterator[Callable[[int], None]
     assert response.ok, f"{response.status} when putting the auto-commit settings back"
 
 
-def test_an_edit_shows_at_once_and_saves_by_itself(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_an_edit_shows_at_once_and_saves_by_itself(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Task board"]["id"]
     search(page, "Task board")
     type_into(page, item_id, "login.username", "tasks-e2e")
@@ -63,9 +73,9 @@ def test_an_edit_shows_at_once_and_saves_by_itself(unlocked_page: Page, api: Api
 
 
 def test_the_change_log_shows_the_commit_with_its_backup_and_explains_it(
-    unlocked_page: Page, api: Api, assert_no_secrets: Callable[[str], None]
+    wide_vault_page: Page, api: Api, assert_no_secrets: Callable[[str], None]
 ):
-    page = unlocked_page
+    page = wide_vault_page
     item_id = rows_by_name(api)["Code forge"]["id"]
     search(page, "Code forge")
     type_into(page, item_id, "login.username", "forge-e2e")
@@ -93,8 +103,8 @@ def test_the_change_log_shows_the_commit_with_its_backup_and_explains_it(
     assert_no_secrets(log.inner_text())
 
 
-def test_commit_now_saves_at_once(unlocked_page: Page, api: Api, auto_commit):
-    page = unlocked_page
+def test_commit_now_saves_at_once(wide_vault_page: Page, api: Api, auto_commit):
+    page = wide_vault_page
     auto_commit(NEVER)
     item_id = rows_by_name(api)["NAS"]["id"]
     search(page, "NAS")
@@ -106,9 +116,9 @@ def test_commit_now_saves_at_once(unlocked_page: Page, api: Api, auto_commit):
 
 
 def test_the_auto_commit_waits_as_long_as_set_on_the_queue_page(
-    unlocked_page: Page, api: Api, auto_commit
+    wide_vault_page: Page, api: Api, auto_commit
 ):
-    page = unlocked_page
+    page = wide_vault_page
     seconds = 30
     page.get_by_role("button", name=re.compile(r"^Queue")).click()
     form = page.get_by_role("form", name="Auto-commit")
@@ -118,6 +128,7 @@ def test_the_auto_commit_waits_as_long_as_set_on_the_queue_page(
     assert api.get("/api/queue/auto-commit")["afterSeconds"] == seconds
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    show_all_vault_columns(page)
     item_id = rows_by_name(api)["DNS registrar"]["id"]
     search(page, "DNS registrar")
     type_into(page, item_id, "login.username", "domains-e2e")
@@ -130,8 +141,8 @@ def test_the_auto_commit_waits_as_long_as_set_on_the_queue_page(
     assert rows_by_name(api)["DNS registrar"]["cells"]["login.username"] == "domains-e2e"
 
 
-def test_a_hidden_value_stays_masked_until_saved_and_reveals_after(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_hidden_value_stays_masked_until_saved_and_reveals_after(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     item_id = rows_by_name(api)["Cloud object storage"]["id"]
     search(page, "Cloud object storage")
     value = f"e2e-{uuid.uuid4().hex}"
@@ -155,9 +166,9 @@ def test_a_hidden_value_stays_masked_until_saved_and_reveals_after(unlocked_page
 
 
 def test_a_change_elsewhere_fails_the_commit_and_marks_the_item(
-    unlocked_page: Page, api: Api, auto_commit
+    wide_vault_page: Page, api: Api, auto_commit
 ):
-    page = unlocked_page
+    page = wide_vault_page
     auto_commit(NEVER)
     relay = rows_by_name(api)["Mail relay"]
     item_id = relay["id"]
@@ -169,6 +180,8 @@ def test_a_change_elsewhere_fails_the_commit_and_marks_the_item(
         page.get_by_role("button", name="Commit now").click()
         failure = page.get_by_role("alert").filter(has_text="Could not save")
         expect(failure).to_contain_text("Mail relay", timeout=COMMIT_MS)
+        expect(failure.locator(".MuiAlert-message")).to_have_css("pointer-events", "none")
+        expect(failure.get_by_role("button", name="Close")).to_have_css("pointer-events", "auto")
         expect(row(page, item_id)).to_have_class(re.compile(r"\bbw-conflict-row\b"))
         expect(item_cell(page, item_id, "notes")).to_have_class(re.compile(r"\bbw-conflict-cell\b"))
         expect(item_cell(page, item_id, "notes")).to_have_text(notes)
@@ -180,8 +193,8 @@ def test_a_change_elsewhere_fails_the_commit_and_marks_the_item(
         put_notes_back_elsewhere(item_id, relay["cells"].get("notes"))
 
 
-def test_log_out_saves_the_unsaved_edits(unlocked_page: Page, api: Api, auto_commit):
-    page = unlocked_page
+def test_log_out_saves_the_unsaved_edits(wide_vault_page: Page, api: Api, auto_commit):
+    page = wide_vault_page
     auto_commit(NEVER)
     item_id = rows_by_name(api)["Router web UI"]["id"]
     search(page, "Router web UI")
@@ -190,6 +203,7 @@ def test_log_out_saves_the_unsaved_edits(unlocked_page: Page, api: Api, auto_com
     expect(page.get_by_role("button", name="Unlock", exact=True)).to_be_visible(timeout=COMMIT_MS)
     unlock(page)
     grid(page)
+    show_all_vault_columns(page)
     search(page, "Router web UI")
     target = item_cell(page, item_id, "login.username")
     expect(target).to_have_text("router-e2e", timeout=UNLOCK_TIMEOUT)

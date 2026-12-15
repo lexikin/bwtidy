@@ -1,7 +1,7 @@
 """The right-click menu groups its entries under Cell and Row."""
 
 from playwright.sync_api import Page, expect
-from support.pages import cell
+from support.pages import cell, show_template
 
 LOGIN = "Code forge"
 ROW_ENTRIES = ["Row", "Add field", "Convert to template…", "Merge into item…", "Move to trash"]
@@ -12,15 +12,16 @@ def menu_lines(page: Page):
     return page.get_by_role("menu").locator(".MuiListSubheader-root, [role='menuitem']")
 
 
-def test_a_username_cell_shows_cell_and_row(unlocked_page: Page):
-    page = unlocked_page
+def test_a_username_cell_shows_cell_and_row(wide_vault_page: Page):
+    page = wide_vault_page
     cell(page, LOGIN, "login.username").click(button="right")
 
     expect(menu_lines(page)).to_have_text(["Cell", "Edit value", "Remove value", *ROW_ENTRIES])
 
 
-def test_the_template_cell_shows_row_only(unlocked_page: Page):
-    page = unlocked_page
+def test_the_template_cell_shows_row_only(wide_vault_page: Page):
+    page = wide_vault_page
+    show_template(page)
     cell(page, LOGIN, "template").click(button="right")
 
     expect(menu_lines(page)).to_have_text(ROW_ENTRIES)
@@ -28,8 +29,9 @@ def test_the_template_cell_shows_row_only(unlocked_page: Page):
     expect(page.get_by_role("dialog", name=f"Convert {LOGIN} to a template")).to_be_visible()
 
 
-def test_shift_f10_on_the_template_cell_opens_the_same_menu(unlocked_page: Page):
-    page = unlocked_page
+def test_shift_f10_on_the_template_cell_opens_the_same_menu(wide_vault_page: Page):
+    page = wide_vault_page
+    show_template(page)
     cell(page, LOGIN, "template").click()
     page.keyboard.press("Shift+F10")
 

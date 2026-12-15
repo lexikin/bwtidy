@@ -1,7 +1,7 @@
 import { Box, Chip, IconButton, Tooltip } from '@mui/material'
 import type { GridApi, IRowNode } from 'ag-grid-community'
 import type { CustomCellRendererProps } from 'ag-grid-react'
-import { Fragment, use, useLayoutEffect } from 'react'
+import { Fragment, use, useEffectEvent, useLayoutEffect } from 'react'
 import { EyeIcon } from '../shared/EyeIcon.tsx'
 import type { CellValue, GridColumn, GridRow } from '../api/grid.ts'
 import { NameSuffixContext, shownSuffixes } from './nameSuffix.tsx'
@@ -11,6 +11,8 @@ import { jsonKey, jsonValue, RARE_FIELDS_COLUMN, rareEntries } from './rareField
 import { useRevealer, VALUE } from './revealers.ts'
 import Masked from '../shared/Masked.tsx'
 import { isMasked } from '../shared/values.ts'
+import { canRevealColumn, SecretColumnRevealContext, TOTP_COLUMN } from './useSecretColumnReveal.ts'
+import { TotpCode } from './TotpCode.tsx'
 
 export function rowInView(api: Pick<GridApi, 'getVerticalPixelRange'>, node: IRowNode): boolean {
   const { rowTop, rowHeight } = node
@@ -68,16 +70,46 @@ function RevealableSecret({
   api: GridApi
   node: IRowNode
 }) {
-  const { value: revealed, failed, loading, toggle } = useRevealedInRow(itemId, columnId, api, node)
+  const { active } = use(SecretColumnRevealContext)
+  const columnReveal = canRevealColumn(columnId) && active.has(columnId)
+  const isTotp = columnId === TOTP_COLUMN
+  const { value: revealed, failed, loading, toggle, hide } = useRevealedInRow(itemId, columnId, api, node)
   const shown = revealed !== null
   useRevealer(itemId, columnId, { label: VALUE, shown, toggle })
+  const revealWhenVisible = useEffectEvent(() => {
+    if (!shown && !loading) {
+      void toggle()
+    }
+  })
+  useLayoutEffect(() => {
+    if (!columnReveal) {
+      return
+    }
+    let wasInView = false
+    function revealOnEntry() {
+      const inView = rowInView(api, node)
+      if (inView && !wasInView) {
+        revealWhenVisible()
+      }
+      wasInView = inView
+    }
+    revealOnEntry()
+    api.addEventListener('bodyScroll', revealOnEntry)
+    return () => {
+      if (!api.isDestroyed()) {
+        api.removeEventListener('bodyScroll', revealOnEntry)
+      }
+      hide()
+    }
+  }, [columnReveal, api, node, hide])
+  const display = revealed === null ? <Masked /> : isTotp ? <TotpCode value={revealed} announce={!columnReveal} /> : revealed
   return (
     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, width: '100%', verticalAlign: 'middle' }}>
       {/* A live region, so a screen reader reads the value out once it arrives after Reveal value in the cell menu. */}
       <Box
         component="span"
         data-testid="secret-value"
-        aria-live="polite"
+        aria-live={columnReveal || isTotp ? 'off' : 'polite'}
         sx={{
           flexGrow: 1,
           overflow: 'hidden',
@@ -88,7 +120,7 @@ function RevealableSecret({
         }}
         title={failed ? 'Could not reveal the value' : undefined}
       >
-        {shown ? revealed : <Masked />}
+        {display}
       </Box>
       <Tooltip title={shown ? 'Hide' : 'Reveal'}>
         <span>
@@ -110,11 +142,13 @@ function RevealableSecret({
 function RareSecret({ itemId, columnId, api, node }: { itemId: string; columnId: string; api: GridApi; node: IRowNode }) {
   const { value: revealed, failed, loading, toggle } = useRevealedInRow(itemId, columnId, api, node)
   const shown = revealed !== null
+  const isTotp = columnId === TOTP_COLUMN
   useRevealer(itemId, RARE_FIELDS_COLUMN, { label: columnId, shown, toggle })
+  const display = revealed === null ? '' : isTotp ? <TotpCode value={revealed} /> : jsonValue(revealed)
   return (
     <>
-      <Box component="span" data-testid="rare-secret-value" aria-live="polite" sx={{ fontFamily: 'monospace' }}>
-        {shown ? jsonValue(revealed) : ''}
+      <Box component="span" data-testid="rare-secret-value" aria-live={isTotp ? 'off' : 'polite'} sx={{ fontFamily: 'monospace' }}>
+        {display}
       </Box>
       <Tooltip title={failed ? 'Could not reveal the value' : shown ? 'Hide' : 'Reveal'}>
         <span>

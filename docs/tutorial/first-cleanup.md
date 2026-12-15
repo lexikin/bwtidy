@@ -29,27 +29,27 @@ After a few seconds your vault shows.
 
 ## Look at the grid
 
-Each item of the vault is a row and each field is a column. The item's own
-columns come first and your custom fields come last. In between are the
-fields of each item type, such as a login's username or an SSH key's
-fingerprint.
+Each item of the vault is a row and each field is a column. The name stays
+on the left as you scroll. The grid opens on Logins. Choose All below the
+grid for the shared fields across every item or choose another type to
+see its fields.
 
-![The grid with Search, Hide empty columns and Columns outlined and numbered 1 to 3](../images/tutorial-grid.png)
+![The Logins view with the name filter, Columns and New item outlined and numbered 1 to 3](../images/tutorial-grid.png)
 
-- Search ① shows only the items with the words you type.
-- Hide empty columns ② hides every column that none of the shown items
-  fill in.
-- Columns ③ picks the columns to show (see
-  [Show or hide columns](../how-to/show-hide-columns.md)).
+- The funnel in a column header opens its filter. Use the one in `name` ① to
+  find an item by name.
+- The Columns cog ② picks the columns to show. It includes Hide empty
+  columns (see [Show or hide columns](../how-to/show-hide-columns.md)).
+- New item ③ in the first row opens the dialog to add an item.
 
-Scroll to the right and you will likely find the same field under a few
-names. Tidying those up is what bwtidy is for.
+Search vault in the app bar finds items by any plain value. A suggestion
+takes you to the item in its type view.
 
 ## Fix a name
 
 The login Library is for the city library, so give it a name that says so.
-Type `Library` in Search. Then double click its name, type `City library`
-and press Enter.
+Open the `name` filter. Type `Library` in Search and click Apply. Then
+double click its name. Type `City library` and press Enter.
 
 ![The name cell of Library being edited, with City library typed](../images/tutorial-cell-edit.png)
 
@@ -61,8 +61,10 @@ the vault yet. A Commit now button shows in the app bar.
 Five notes call their password field `Password` and two others call it
 `password`. These steps give them all the same name:
 
-1. Type `Old webshop` in Search and switch on Hide empty columns. Its fields
-   are then in view.
+1. Choose Secure notes below the grid. Open the `name` filter. Type
+   `Old webshop` in Search and click Apply. Open Columns below the grid and
+   switch on Hide empty columns. Close the chooser. The item's fields are
+   then in view.
 2. Click the three dots in the header of `Password` and pick Rename field…
    in its menu.
 
@@ -74,7 +76,7 @@ Five notes call their password field `Password` and two others call it
 
     ![The dialog Rename field Password with password typed, the note about the merge and Merge outlined](../images/tutorial-rename-field.png)
 
-Switch Hide empty columns off and clear Search to see the whole vault again.
+Choose All to see every type of item in the vault.
 
 ## See it on the Queue page
 

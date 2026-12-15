@@ -28,7 +28,7 @@ from support.login import (
     web_login,
     web_login_done,
 )
-from support.pages import TIMEOUT, UNLOCK_TIMEOUT, grid
+from support.pages import TIMEOUT, UNLOCK_TIMEOUT, choose_account_action, grid, open_account_menu
 
 WRONG_PASSWORD = "not-the-master-password"
 
@@ -83,6 +83,14 @@ def names(page: Page) -> set[str]:
     return set(rows_by_name(Api(page.request)))
 
 
+def expect_account(page: Page, email: str) -> None:
+    menu = open_account_menu(page)
+    expect(menu.get_by_text(email, exact=True)).to_be_visible()
+    expect(menu.get_by_text(SERVER, exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+
+
 STARTING = "Starting"
 FIRST_RUN_NOTICE = "Before you start"
 
@@ -129,11 +137,10 @@ def test_a_new_account_is_offered_and_created(page: Page):
     expect(page.get_by_label("Server")).not_to_be_editable()
     web_login(page)
     assert web_login_done(page), "the web login of the new account failed"
-    expect(page.get_by_role("banner")).to_contain_text(f"{RESTORE_EMAIL} (vaultwarden)")
+    expect_account(page, RESTORE_EMAIL)
 
     ## kept: the form opens it without offering to create it
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Switch account", exact=True).click()
+    choose_account_action(page, "Switch account")
     fill_form(page, RESTORE_EMAIL)
     expect(page.get_by_role("button", name="Unlock", exact=True)).to_be_visible(
         timeout=UNLOCK_TIMEOUT
@@ -162,8 +169,7 @@ def test_other_tabs_reload_when_the_account_changes(unlocked_page: Page):
     other = second_tab(first)
     mark(other)
 
-    first.get_by_role("button", name="More actions").click()
-    first.get_by_role("menuitem", name="Switch account", exact=True).click()
+    choose_account_action(first, "Switch account")
     expect(first.get_by_role("button", name="Continue", exact=True)).to_be_visible(
         timeout=UNLOCK_TIMEOUT
     )
@@ -221,8 +227,8 @@ def test_two_accounts_each_see_only_their_own_items(unlocked_page: Page, new_con
     log_in(restore)
     grid(restore)
 
-    expect(dev.get_by_role("banner")).to_contain_text(f"{EMAIL} (vaultwarden)")
-    expect(restore.get_by_role("banner")).to_contain_text(f"{RESTORE_EMAIL} (vaultwarden)")
+    expect_account(dev, EMAIL)
+    expect_account(restore, RESTORE_EMAIL)
     dev_names, restore_names = names(dev), names(restore)
     assert {"Bank account", "Home insurance"} <= dev_names
     assert not (dev_names - {"bwtidy"}) & restore_names, "the restore account sees dev items"
@@ -252,8 +258,7 @@ def test_new_item_offers_an_organization_without_collections_as_disabled(
 
 def test_switch_account_shows_the_form(unlocked_page: Page):
     page = unlocked_page
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Switch account", exact=True).click()
+    choose_account_action(page, "Switch account")
 
     expect(page.get_by_role("button", name="Continue", exact=True)).to_be_visible(
         timeout=UNLOCK_TIMEOUT

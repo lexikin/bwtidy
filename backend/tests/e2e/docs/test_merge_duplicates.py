@@ -6,7 +6,14 @@ Every test stops before its last click (Merge, Move to trash), so the vault stay
 import re
 
 from playwright.sync_api import Locator, Page, expect
-from support.pages import ROW, search, settle
+from support.pages import (
+    ROW,
+    filter_button,
+    search,
+    select_item_type,
+    set_hide_empty_columns,
+    settle,
+)
 
 from tests.support.docs_shots import hide_revision_dates, shot
 
@@ -31,6 +38,7 @@ def row_index(page: Page, name: str) -> int:
 
 def test_sort_by_name(unlocked_page: Page) -> None:
     page = unlocked_page
+    select_item_type(page, "Logins")
     ## the grid sorts by name from the start
     header = page.locator(".ag-header-row-column .ag-header-cell[col-id='name']")
     expect(header).to_have_attribute("aria-sort", "ascending")
@@ -53,31 +61,22 @@ def test_sort_by_name(unlocked_page: Page) -> None:
 
 def test_search_for_the_site(unlocked_page: Page) -> None:
     page = unlocked_page
-    box = page.get_by_label("Search", exact=True)
+    select_item_type(page, "Logins")
+    name_filter = filter_button(page, "name")
+    columns = page.get_by_role("button", name=re.compile(r"^Columns\b"))
     search(page, "bookstore")
-    hide_empty = page.get_by_label("Hide empty columns")
-    hide_empty.check()
-    settle(page)
+    set_hide_empty_columns(page)
     expect(page.locator(ROW)).to_have_count(2)
     expect(name_cell(page, KEEP)).to_be_visible()
     expect(name_cell(page, OLD)).to_be_visible()
     hide_revision_dates(page)
     page.mouse.move(0, 0)
-    switch = page.locator("label").filter(has=hide_empty)
-    try:
-        shot(
-            page,
-            "merge-duplicates-search",
-            frame="band",
-            around=[box, name_cell(page, OLD), name_cell(page, KEEP)],
-            highlight=[(box, "1"), (switch, "2")],
-        )
-    finally:
-        hide_empty.uncheck()
+    shot(page, "merge-duplicates-search", highlight=[(name_filter, "1"), (columns, "2")])
 
 
 def test_merge_into_item(unlocked_page: Page) -> None:
     page = unlocked_page
+    select_item_type(page, "Logins")
     search(page, OLD)
     name_cell(page, OLD).click(button="right")
     page.get_by_role("menuitem", name="Merge into item…").click()
@@ -116,6 +115,7 @@ def test_merge_into_item(unlocked_page: Page) -> None:
 
 def test_trash_the_copy(unlocked_page: Page) -> None:
     page = unlocked_page
+    select_item_type(page, "Logins")
     search(page, "pizza")
     expect(page.locator(ROW)).to_have_count(2)
     tick = row_of(page, COPY).get_by_role("checkbox")

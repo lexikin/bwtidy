@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { jsonResponse, type mockFetch } from '../test-utils.tsx'
-import { gridAnswer, gridColumn, renderGrid, type Routes } from './testSupport.tsx'
+import { chooseColumnValues, gridAnswer, gridColumn, openColumnFilter, renderGrid, type Routes, toggleColumn } from './testSupport.tsx'
 import type { Template, TemplateMatches } from '../api/templates.ts'
 import { defaultMapping } from './matches.ts'
 
@@ -137,6 +137,7 @@ function mappingSelect(dialog: HTMLElement, target: string): HTMLElement {
 }
 
 async function waitForMatches() {
+  await toggleColumn('template')
   await waitFor(() => expect(cell('desktop', 'template')).toHaveTextContent('Computer'))
 }
 
@@ -162,8 +163,7 @@ test('the template filter shows the matches of one template', async () => {
   await screen.findByText('Laptop')
   await waitForMatches()
 
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
-  fireEvent.click(await screen.findByRole('option', { name: 'Computer' }))
+  await chooseColumnValues('template', 'Computer')
 
   await waitFor(() => expect(screen.queryByText('Laptop')).not.toBeInTheDocument())
   expect(screen.getByText('Desktop')).toBeInTheDocument()
@@ -175,18 +175,21 @@ test('the near miss filter follows the best near miss from 2 matched', async () 
   await screen.findByText('Laptop')
   await waitForMatches()
 
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
-  fireEvent.click(await screen.findByRole('option', { name: 'Near misses of Web login' }))
+  await chooseColumnValues('template', 'Near misses of Web login')
 
   await waitFor(() => expect(screen.queryByText('Desktop')).not.toBeInTheDocument())
   expect(screen.getByText('Laptop')).toBeInTheDocument()
   expect(screen.getByText('Code forge')).toBeInTheDocument()
   expect(screen.queryByText('Wiki')).not.toBeInTheDocument()
 
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
-  fireEvent.click(await screen.findByRole('option', { name: 'Near misses of Computer' }))
+  const menu = await openColumnFilter('template')
+  expect(menu.queryByRole('checkbox', { name: 'Near misses of Computer' })).toBeNull()
+  fireEvent.keyDown(menu.getByRole('searchbox', { name: 'Search' }), { key: 'Escape' })
+
+  await chooseColumnValues('template', 'No template')
 
   await waitFor(() => expect(screen.queryByText('Laptop')).not.toBeInTheDocument())
+  expect(screen.getByText('Wiki')).toBeInTheDocument()
   expect(screen.queryByText('Code forge')).not.toBeInTheDocument()
   expect(screen.queryByText('Desktop')).not.toBeInTheDocument()
 })

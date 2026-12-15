@@ -6,7 +6,7 @@ import { REVEAL_MS } from './reveal.ts'
 import { noCellMarks } from './cellMarks.ts'
 import { columnDef } from './columns.tsx'
 import { PLAIN_IN_SECRET_CLASS, PLAIN_IN_SECRET_TOOLTIP } from './editing.ts'
-import { gridAnswer, gridColumn, renderGrid } from './testSupport.tsx'
+import { chooseColumnValues, gridAnswer, gridColumn, openColumnFilter, renderGrid, renderWideGrid, toggleColumn } from './testSupport.tsx'
 import type { GridColumn, GridData, GridRow } from '../api/grid.ts'
 import type { ShownRow } from './queued.ts'
 import { hasOwnGeneratorMark, OWN_GENERATOR_CLASS, OWN_GENERATOR_TOOLTIP, ownGeneratorMarkStyles } from './ownGenerator.ts'
@@ -88,24 +88,25 @@ function rowNames(): string[] {
   return Array.from(document.querySelectorAll('.ag-row .ag-cell[col-id="name"]'), (cell) => cell.textContent ?? '').sort()
 }
 
-async function choose(label: string, option: string) {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: label }))
-  fireEvent.click(await screen.findByRole('option', { name: option }))
+async function searchColumn(column: string, value: string) {
+  const menu = await openColumnFilter(column)
+  fireEvent.change(menu.getByRole('searchbox', { name: 'Search' }), { target: { value } })
+  fireEvent.click(menu.getByRole('button', { name: 'Apply' }))
 }
 
 test('renders the pinned name column and the group headers', async () => {
-  renderGrid(grid)
+  await renderWideGrid(grid)
   await screen.findByText('Code forge')
 
   const name = header('name')
   expect(name).not.toBeNull()
   expect(name!.closest('.ag-grid-pinned-left-cells')).not.toBeNull()
-  expect(name).toHaveTextContent('name')
+  await waitFor(() => expect(header('name')).toHaveTextContent('name'))
   expect(cell('item-1', 'name').closest('.ag-grid-pinned-left-cells')).not.toBeNull()
   expect(rowNames()).toEqual(['Code forge', 'Laptop', 'Visa'])
 
-  expect(groupHeaders()).toEqual(['Item', 'Login (login)', 'Card (card)', 'Custom fields (fields)'])
-  expect(header('login.username')).toHaveTextContent(/^username$/)
+  expect(groupHeaders()).toEqual(['Login (login)', 'Item', 'Card (card)', 'Custom fields (fields)'])
+  await waitFor(() => expect(header('login.username')).toHaveTextContent(/^username$/))
   await waitFor(() => expect(header('fields.BIOS Password')).toHaveTextContent(/^BIOS Password/))
   expect(cell('item-2', 'type')).toHaveTextContent('Secure note')
   expect(cell('item-1', 'favorite')).toHaveTextContent('✓')
@@ -115,7 +116,7 @@ test('renders the pinned name column and the group headers', async () => {
 })
 
 test('an attachments cell shows every file name', async () => {
-  renderGrid(grid)
+  await renderWideGrid(grid)
   await screen.findByText('Code forge')
 
   const attachments = cell('item-1', 'attachments')
@@ -128,6 +129,7 @@ test('a secret cell shows the mask and reveals the value on click for 30 seconds
   givenGridViewport()
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const { fetchMock } = renderGrid(grid, {
+    initialView: 'login',
     routes: {
       'GET /api/items/item-1/secret?column=login.password': () => jsonResponse(200, { value: 'hunter2' }),
   
@@ -168,7 +170,7 @@ const plainGrid: GridData = {
 }
 
 test('a text field value in a secret column shows plain with a mark, a hidden one stays masked', async () => {
-  renderGrid(plainGrid)
+  await renderWideGrid(plainGrid)
   await screen.findByText('Router')
 
   const plain = cell('item-4', 'fields.BIOS Password')
@@ -217,23 +219,47 @@ test('a queued edit of a text field in a secret column has the mark like a writt
   expect(renderer({ data: grid.rows[1] })).toBeDefined()
 })
 
-test('the type filter reduces the rows', async () => {
+test('column filters keep any checked value and combine across columns', async () => {
   renderGrid(grid)
   await screen.findByText('Code forge')
 
-  await choose('Type', 'Card')
+  const typeFilter = await screen.findByRole('button', { name: 'Filter by type' })
+  expect(typeFilter).toHaveAttribute('aria-pressed', 'false')
+  await chooseColumnValues('type', 'Card', 'Login')
+  await waitFor(() => expect(rowNames()).toEqual(['Code forge', 'Visa']))
+  expect(screen.getByRole('button', { name: 'Filter by type' })).toHaveAttribute('aria-pressed', 'true')
 
+  await chooseColumnValues('folder', 'No folder')
   await waitFor(() => expect(rowNames()).toEqual(['Visa']))
   expect(screen.getByText('1 of 3 items')).toBeInTheDocument()
+
+  const menu = await openColumnFilter('type')
+  fireEvent.click(menu.getByRole('button', { name: 'Clear' }))
+  await waitFor(() => expect(rowNames()).toEqual(['Laptop', 'Visa']))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  await waitFor(() => expect(rowNames()).toEqual(['Code forge', 'Laptop', 'Visa']))
+})
+
+test('a password filter offers the masked state without looking up values', async () => {
+  const { fetchMock } = await renderWideGrid(grid)
+  await screen.findByText('Code forge')
+
+  const filter = await openColumnFilter('password')
+  expect(filter.queryByRole('searchbox')).toBeNull()
+  expect(filter.getAllByRole('checkbox')).toHaveLength(3)
+  fireEvent.click(filter.getByRole('checkbox', { name: '(Blanks)' }))
+  expect(filter.getByRole('checkbox', { name: '(Hidden)' })).toBeChecked()
+  fireEvent.click(filter.getByRole('button', { name: 'Apply' }))
+
+  await waitFor(() => expect(rowNames()).toEqual(['Code forge']))
+  expect(fetchMock.mock.calls.some(([path]) => String(path).includes('/secret'))).toBe(false)
 })
 
 test('a group header names the prefix and its columns drop it but keep the coordinate as tooltip', async () => {
-  renderGrid(grid)
-  await screen.findByText('Code forge')
-
+  renderGrid(grid, { initialView: 'card' })
+  await waitFor(() => expect(header('card.brand')).toHaveTextContent(/^brand$/))
   expect(groupHeaders()).toContain('Card (card)')
-  const brand = header('card.brand')
-  expect(brand).toHaveTextContent(/^brand$/)
   // AG Grid's tooltip popup does not position in jsdom, so check the column definition.
   const column: GridColumn = { id: 'card.number', label: 'card.number', group: 'card', secret: true, multi: false, readOnly: false }
   expect(columnDef(column, false, noCellMarks)).toMatchObject({ headerName: 'number', headerTooltip: 'card.number, in no item', colId: 'card.number' })
@@ -262,15 +288,15 @@ test('a header tooltip says in how many items the column has a value', () => {
 })
 
 test('hide empty columns hides a column only the filtered out rows had', async () => {
-  renderGrid(grid)
+  await renderWideGrid(grid)
   await screen.findByText('Code forge')
 
-  await choose('Type', 'Login')
+  await chooseColumnValues('type', 'Login')
   await waitFor(() => expect(rowNames()).toEqual(['Code forge']))
   expect(header('card.brand')).toBeInTheDocument()
   expect(groupHeaders()).toContain('Card (card)')
 
-  fireEvent.click(screen.getByRole('switch', { name: 'Hide empty columns' }))
+  await toggleGridSetting('Hide empty columns')
 
   await waitFor(() => expect(header('card.brand')).toBeNull())
   expect(groupHeaders()).not.toContain('Card (card)')
@@ -278,25 +304,32 @@ test('hide empty columns hides a column only the filtered out rows had', async (
   expect(header('name')).toBeInTheDocument()
 })
 
+async function openColumns() {
+  fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
+  return await screen.findByRole('dialog', { name: 'Columns' })
+}
+
+async function closeColumns(dialog: HTMLElement) {
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Columns' })).toBeNull())
+}
+
+async function toggleGridSetting(label: string) {
+  const dialog = await openColumns()
+  fireEvent.click(within(dialog).getByRole('switch', { name: label }))
+  await closeColumns(dialog)
+}
+
 test('the column chooser hides a column', async () => {
-  renderGrid(grid)
+  renderGrid(grid, { initialView: 'login' })
   await screen.findByText('Code forge')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Columns' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
   fireEvent.click(await screen.findByRole('checkbox', { name: 'login.username' }))
 
   await waitFor(() => expect(header('login.username')).toBeNull())
   expect(screen.getByRole('checkbox', { name: 'name' })).toBeDisabled()
 })
-
-// Opens the column chooser, ticks or unticks the column and closes the chooser again.
-async function toggleColumn(label: string) {
-  fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
-  const checkbox = await screen.findByRole('checkbox', { name: label })
-  fireEvent.click(checkbox)
-  fireEvent.keyDown(checkbox, { key: 'Escape' })
-  await waitFor(() => expect(screen.queryByRole('checkbox', { name: label })).toBeNull())
-}
 
 test('a hidden type column shows as an icon after the name, with the type on hover', async () => {
   renderGrid(grid)
@@ -319,8 +352,9 @@ test('a hidden type column shows as an icon after the name, with the type on hov
   await waitFor(() => expect(within(name()).queryByRole('img')).toBeNull())
 })
 
-test('the column chooser hides the template column, and the name shows the template', async () => {
+test('the template is hidden by default and its label moves from the name into the pinned column when shown', async () => {
   renderGrid(grid, {
+    initialView: 'login',
     routes: {
       'GET /api/queue?status=pending': () => jsonResponse(200, []),
       'GET /api/templates': () => jsonResponse(200, { templates: [] }),
@@ -329,29 +363,50 @@ test('the column chooser hides the template column, and the name shows the templ
     },
   })
   await screen.findByText('Code forge')
-  await waitFor(() => expect(cell('item-1', 'template')).toHaveTextContent('Web login'))
-  expect(cell('item-1', 'name')).toHaveTextContent(/^Code forge$/)
-
-  await toggleColumn('template')
-
   expect(header('template')).toBeNull()
   expect(screen.getByRole('button', { name: 'Columns (1 hidden)' })).toBeInTheDocument()
   await waitFor(() => expect(cell('item-1', 'name')).toHaveTextContent(/^Code forgeWeb login$/))
-  expect(cell('item-2', 'name')).toHaveTextContent(/^Laptop$/)
 
   await toggleColumn('template')
 
-  expect(header('template')).not.toBeNull()
+  await waitFor(() => expect(cell('item-1', 'template')).toHaveTextContent('Web login'))
   await waitFor(() => expect(cell('item-1', 'name')).toHaveTextContent(/^Code forge$/))
 })
 
-test('the quick filter narrows the rows by text', async () => {
-  renderGrid(grid)
+test('the column search requires every word within the column', async () => {
+  renderGrid(grid, { initialView: 'login' })
   await screen.findByText('Code forge')
 
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'code.example' } })
+  await searchColumn('name', 'user forge')
+  await waitFor(() => expect(rowNames()).toEqual([]))
 
+  await searchColumn('name', 'cOdE foRgE')
   await waitFor(() => expect(rowNames()).toEqual(['Code forge']))
+
+  await searchColumn('uris', 'code.example GIT.example')
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Filter by uris' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rowNames()).toEqual(['Code forge'])
+  })
+  await searchColumn('uris', 'code.example absent')
+  await waitFor(() => expect(rowNames()).toEqual([]))
+})
+
+test('Alt+ArrowDown opens the filter of the focused header', async () => {
+  renderGrid(grid)
+  await screen.findByText('Code forge')
+  await screen.findByRole('button', { name: 'Filter by name' })
+
+  const name = header('name')!
+  name.focus()
+  fireEvent.keyDown(name, { key: 'ArrowDown', altKey: true })
+  const filter = within(await screen.findByRole('dialog', { name: 'Filter by name' }))
+  const search = filter.getByRole('searchbox', { name: 'Search' })
+  expect(search).toHaveFocus()
+  fireEvent.change(search, { target: { value: 'laptop' } })
+  fireEvent.keyDown(search, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filter by name' })).toBeNull())
+  expect(rowNames()).toEqual(['Code forge', 'Laptop', 'Visa'])
 })
 
 function pendingEntry(id: number, summary: string, diff: DiffRow[]): QueueEntry {
@@ -382,12 +437,10 @@ const pending: QueueEntry[] = [
   ]),
 ]
 
-function renderWithQueue() {
-  return renderGrid(grid, { routes: { 'GET /api/queue?status=pending': () => jsonResponse(200, pending) } }).fetchMock
-}
+const queuedOptions = { routes: { 'GET /api/queue?status=pending': () => jsonResponse(200, pending) } }
 
 test('a queued value shows in its cell with a background and a tooltip, and the cell is read-only', async () => {
-  renderWithQueue()
+  renderGrid(grid, { ...queuedOptions, initialView: 'login' })
   await screen.findByText('Codeharbor')
 
   const name = cell('item-1', 'name')
@@ -412,7 +465,7 @@ test('a queued value shows in its cell with a background and a tooltip, and the 
 })
 
 test('a queued rename adds its new column, empties the old cell and fades a trashed row', async () => {
-  renderWithQueue()
+  await renderWideGrid(grid, queuedOptions)
   await screen.findByText('Codeharbor')
 
   await waitFor(() => expect(header('fields.UEFI Password')).toBeInTheDocument())
@@ -426,10 +479,10 @@ test('a queued rename adds its new column, empties the old cell and fades a tras
 })
 
 test('the switch turns the queued changes off', async () => {
-  renderWithQueue()
+  await renderWideGrid(grid, queuedOptions)
   await screen.findByText('Codeharbor')
 
-  fireEvent.click(screen.getByRole('switch', { name: 'Show queued changes' }))
+  await toggleGridSetting('Show queued changes')
 
   await waitFor(() => expect(cell('item-1', 'name')).toHaveTextContent('Code forge'))
   expect(cell('item-1', 'name')).not.toHaveClass('bw-queued-cell')
@@ -437,15 +490,14 @@ test('the switch turns the queued changes off', async () => {
   expect(cell('item-3', 'name').closest('.ag-row')).not.toHaveClass('bw-queued-trash')
 })
 
-test('search works on the vault values, not the queued ones', async () => {
-  renderWithQueue()
+test('column search uses the saved values while queued changes show', async () => {
+  renderGrid(grid, queuedOptions)
   await screen.findByText('Codeharbor')
 
-  const search = screen.getByRole('searchbox', { name: 'Search' })
-  fireEvent.change(search, { target: { value: 'codeharbor' } })
+  await searchColumn('name', 'codeharbor')
   await waitFor(() => expect(rowNames()).toEqual([]))
 
-  fireEvent.change(search, { target: { value: 'code forge' } })
+  await searchColumn('name', 'code forge')
   await waitFor(() => expect(rowNames()).toEqual(['Codeharbor']))
 })
 
@@ -492,7 +544,7 @@ test('an edit conflict marks the rows and changed cells until the next successfu
       }),
     () => jsonResponse(201, { ids: [1] }),
   ]
-  renderGrid(() => (loads++ === 0 ? grid : changed), {
+  await renderWideGrid(() => (loads++ === 0 ? grid : changed), {
     routes: { 'POST /api/queue': () => posts.shift()!() },
   })
   await screen.findByText('Code forge')
@@ -658,12 +710,12 @@ test('a double click on a column edge autosizes the column', async () => {
   await waitFor(() => expect((header('folder') as HTMLElement).style.width).not.toBe(before))
 })
 
-test('search gives the matching cells a highlight and leaves the others alone', async () => {
-  renderGrid(grid)
+test('search gives the matching cells in each filtered column a highlight', async () => {
+  renderGrid(grid, { initialView: 'login' })
   await screen.findByText('Code forge')
   expect(document.querySelector('.bw-search-hit')).toBeNull()
 
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'code.example' } })
+  await searchColumn('uris', 'code.example')
 
   await waitFor(() => expect(rowNames()).toEqual(['Code forge']))
   await waitFor(() => expect(cell('item-1', 'login.uris')).toHaveClass('bw-search-hit'))
@@ -671,14 +723,14 @@ test('search gives the matching cells a highlight and leaves the others alone', 
   expect(cell('item-1', 'login.username')).not.toHaveClass('bw-search-hit')
   expect(cell('item-1', 'login.password')).not.toHaveClass('bw-search-hit')
 
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'user forge' } })
+  await searchColumn('name', 'forge')
 
   await waitFor(() => expect(cell('item-1', 'name')).toHaveClass('bw-search-hit'))
-  expect(cell('item-1', 'login.username')).toHaveClass('bw-search-hit')
-  expect(cell('item-1', 'login.uris')).not.toHaveClass('bw-search-hit')
+  expect(cell('item-1', 'login.username')).not.toHaveClass('bw-search-hit')
+  expect(cell('item-1', 'login.uris')).toHaveClass('bw-search-hit')
   expect(cell('item-1', 'login.password')).not.toHaveClass('bw-search-hit')
 
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
 
   await waitFor(() => expect(cell('item-1', 'name')).not.toHaveClass('bw-search-hit'))
 })
@@ -691,6 +743,7 @@ test('a cell with an unsaved UI edit is editable from the queued value, a propos
     pending[0],
   ]
   const { fetchMock } = renderGrid(grid, {
+    initialView: 'login',
     routes: {
       'GET /api/queue?status=pending': () => jsonResponse(200, entries),
       'POST /api/queue': () => jsonResponse(201, { ids: [8] }),
@@ -747,6 +800,7 @@ test('hovering a near miss in the template column lists what the item lacks', as
     },
   })
   await screen.findByText('Laptop')
+  await toggleColumn('template')
   const template = cell('item-2', 'template')
   await waitFor(() => expect(template).toHaveTextContent('Computer 2/4'))
 
@@ -762,7 +816,7 @@ test('hovering a near miss in the template column lists what the item lacks', as
 })
 
 test("a note's login.username cell is grey, says why on hover and opens no editor", async () => {
-  renderGrid(grid, { routes: { 'GET /api/queue?status=pending': () => jsonResponse(200, []) } })
+  await renderWideGrid(grid, { routes: { 'GET /api/queue?status=pending': () => jsonResponse(200, []) } })
   await screen.findByText('Laptop')
 
   const username = cell('item-2', 'login.username')
@@ -790,7 +844,7 @@ test("a note's login.username cell is grey, says why on hover and opens no edito
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('New item in the toolbar opens the dialog with the stored templates', async () => {
+test('the pinned New item row opens the dialog with the stored templates', async () => {
   renderGrid(grid, {
     routes: {
       'GET /api/templates': () =>
@@ -800,7 +854,9 @@ test('New item in the toolbar opens the dialog with the stored templates', async
   })
   await screen.findByText('Code forge')
 
-  fireEvent.click(screen.getByRole('button', { name: 'New item' }))
+  const actionRow = await screen.findByRole('group', { name: 'Add a vault item' })
+  expect(actionRow.closest('.ag-full-width-row')).toBeInTheDocument()
+  fireEvent.click(within(actionRow).getByRole('button', { name: 'New item' }))
   const dialog = await screen.findByRole('dialog', { name: 'New item' })
   fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Start from' }))
   expect(await screen.findByRole('option', { name: 'Computer (Secure note)' })).toBeInTheDocument()
@@ -838,13 +894,13 @@ test('the to-fill chip counts the listed cells and filters the grid to their ite
   expect(screen.getByText('2 of 3 items')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'To fill in (2)' })).toHaveAttribute('aria-pressed', 'true')
 
-  // A second click clears the filter, like choosing All in the other filters.
+  // A second click clears the filter.
   fireEvent.click(screen.getByRole('button', { name: 'To fill in (2)' }))
   await waitFor(() => expect(rowNames()).toEqual(['Code forge', 'Laptop', 'Visa']))
 })
 
 test('every listed cell is marked and no other', async () => {
-  renderGrid(toFillGrid)
+  await renderWideGrid(toFillGrid)
   await screen.findByText('Code forge')
 
   await waitFor(() => expect(cell('item-1', 'login.password')).toHaveClass(TO_FILL_CELL_CLASS))
@@ -868,12 +924,12 @@ test('hide empty columns keeps a column with a listed cell', async () => {
     delete cells['login.password']
     return { ...row, cells }
   })
-  renderGrid({ ...toFillGrid, rows })
+  await renderWideGrid({ ...toFillGrid, rows })
   await screen.findByText('Code forge')
 
   fireEvent.click(screen.getByRole('button', { name: 'To fill in (2)' }))
   await waitFor(() => expect(rowNames()).toEqual(['Code forge', 'Laptop']))
-  fireEvent.click(screen.getByRole('switch', { name: 'Hide empty columns' }))
+  await toggleGridSetting('Hide empty columns')
 
   await waitFor(() => expect(header('card.brand')).toBeNull())
   expect(header('login.password')).toBeInTheDocument()
@@ -898,7 +954,7 @@ const ownGrid: GridData = {
 }
 
 test('the cells with generator settings of an item with its own setting have the mark, no other cell', async () => {
-  renderGrid(ownGrid)
+  await renderWideGrid(ownGrid)
   await screen.findByText('Router')
 
   expect(cell('item-1', 'login.password')).toHaveClass(OWN_GENERATOR_CLASS)
@@ -990,11 +1046,12 @@ test('the own generator filter works together with the other filters and its del
 
   fireEvent.click(screen.getByRole('button', { name: 'Own generator settings (3)' }))
   await waitFor(() => expect(rowNames()).toEqual(['Code forge', 'Laptop', 'Router']))
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'laptop' } })
+  await searchColumn('name', 'laptop')
   await waitFor(() => expect(rowNames()).toEqual(['Laptop']))
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'visa' } })
+  await searchColumn('name', 'visa')
   await waitFor(() => expect(rowNames()).toEqual([]))
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '' } })
+  const menu = await openColumnFilter('name')
+  fireEvent.click(menu.getByRole('button', { name: 'Clear' }))
 
   const chip = screen.getByRole('button', { name: 'Own generator settings (3)' })
   fireEvent.click(within(chip).getByTestId('CancelIcon'))
@@ -1047,13 +1104,13 @@ function displayWith(rareFieldsMax: number) {
   return () => jsonResponse(200, { dateFormat: 'system', hideToolNote: false, rareFieldsMax })
 }
 
-const rareSwitch = () => screen.getByRole('switch', { name: 'Hide rare field columns' })
+const rareSwitch = (dialog: HTMLElement) => within(dialog).getByRole('switch', { name: 'Hide rare field columns' })
 
 test('Rare fields is off at 0, and setting N shows the rare fields as JSON and hides their columns', async () => {
   givenGridViewport()
   vi.useFakeTimers({ shouldAdvanceTime: true })
   let saved = 0
-  const { fetchMock } = renderGrid(rareGrid, {
+  const { fetchMock } = await renderWideGrid(rareGrid, {
     routes: {
       'GET /api/settings/display': () => displayWith(saved)(),
       'PUT /api/settings/display': (init) => {
@@ -1066,8 +1123,10 @@ test('Rare fields is off at 0, and setting N shows the rare fields as JSON and h
   await screen.findByText('Code forge')
 
   await waitFor(() => expect(header('rareFields')).toHaveTextContent(/^Rare fields \(off\)/))
-  expect(rareSwitch()).toBeDisabled()
-  expect(rareSwitch()).not.toBeChecked()
+  const columnsBefore = await openColumns()
+  expect(rareSwitch(columnsBefore)).toBeDisabled()
+  expect(rareSwitch(columnsBefore)).not.toBeChecked()
+  await closeColumns(columnsBefore)
   expect(cell('item-2', 'rareFields')).toHaveTextContent(/^$/)
 
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for rareFields' }))
@@ -1084,8 +1143,10 @@ test('Rare fields is off at 0, and setting N shows the rare fields as JSON and h
   const puts = fetchMock.mock.calls.filter(([path, init]) => path === '/api/settings/display' && init?.method === 'PUT')
   expect(puts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ rareFieldsMax: 2 }])
   // Turned on by itself, so the columns that went into Rare fields hide.
-  await waitFor(() => expect(rareSwitch()).toBeChecked())
-  expect(rareSwitch()).toBeEnabled()
+  const columnsAfter = await openColumns()
+  await waitFor(() => expect(rareSwitch(columnsAfter)).toBeChecked())
+  expect(rareSwitch(columnsAfter)).toBeEnabled()
+  await closeColumns(columnsAfter)
   await waitFor(() => expect(header('fields.vlan')).toBeNull())
   expect(header('fields.BIOS Password')).toBeNull()
   expect(header('card.brand')).toBeNull()
@@ -1102,25 +1163,25 @@ test('Rare fields is off at 0, and setting N shows the rare fields as JSON and h
   await waitFor(() => expect(rare).toHaveTextContent('{ "BIOS Password": , "vlan": "20" }'))
   expect(cell('item-3', 'rareFields')).toHaveTextContent('{ "brand": "Visa" }')
 
-  fireEvent.click(rareSwitch())
+  await toggleGridSetting('Hide rare field columns')
   await waitFor(() => expect(header('fields.vlan')).toBeInTheDocument())
   expect(header('card.brand')).toBeInTheDocument()
 })
 
 test('Hide rare field columns is on at load when N is above 0', async () => {
-  renderGrid(rareGrid, { routes: { 'GET /api/settings/display': displayWith(1) } })
+  await renderWideGrid(rareGrid, { routes: { 'GET /api/settings/display': displayWith(1) } })
   await screen.findByText('Code forge')
 
-  await waitFor(() => expect(rareSwitch()).toBeChecked())
+  const dialog = await openColumns()
+  await waitFor(() => expect(rareSwitch(dialog)).toBeChecked())
   expect(header('rareFields')).toHaveTextContent(/^Rare fields ≤ 1/)
   await waitFor(() => expect(header('fields.vlan')).toBeNull())
   // The column chooser still lists a hidden rare column.
-  fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
-  expect(await screen.findByRole('checkbox', { name: 'fields.vlan' })).toBeInTheDocument()
+  expect(within(dialog).getByRole('checkbox', { name: 'fields.vlan' })).toBeInTheDocument()
 })
 
 test('a Rare fields cell is read-only and its menu has the Row group only', async () => {
-  renderGrid(rareGrid, { routes: { 'GET /api/settings/display': displayWith(2) } })
+  await renderWideGrid(rareGrid, { routes: { 'GET /api/settings/display': displayWith(2) } })
   await screen.findByText('Code forge')
   await waitFor(() => expect(cell('item-2', 'rareFields')).toHaveTextContent('"vlan": "20"'))
 
@@ -1134,11 +1195,11 @@ test('a Rare fields cell is read-only and its menu has the Row group only', asyn
 })
 
 test('the search tints a Rare fields cell whose shown value matches', async () => {
-  renderGrid(rareGrid, { routes: { 'GET /api/settings/display': displayWith(2) } })
+  await renderWideGrid(rareGrid, { routes: { 'GET /api/settings/display': displayWith(2) } })
   await screen.findByText('Code forge')
   await waitFor(() => expect(cell('item-3', 'rareFields')).toHaveTextContent('"brand": "Visa"'))
 
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: 'visa' } })
+  await searchColumn('Rare fields ≤ 2', 'visa')
   await waitFor(() => expect(cell('item-3', 'rareFields')).toHaveClass('bw-search-hit'))
 })
 
@@ -1152,6 +1213,7 @@ test('the page has a heading for a screen reader and names the checkbox column',
 test('the cell menu reveals and hides a secret, as the eye does', async () => {
   givenGridViewport()
   renderGrid(grid, {
+    initialView: 'login',
     routes: { 'GET /api/items/item-1/secret?column=login.password': () => jsonResponse(200, { value: 'hunter2' }) },
   })
   await screen.findByText('Code forge')
@@ -1170,8 +1232,8 @@ test('the cell menu reveals and hides a secret, as the eye does', async () => {
 })
 
 test('Shift+F10 and the context menu key on a field header open its menu', async () => {
-  renderGrid(grid)
-  await screen.findByText('Code forge')
+  renderGrid(grid, { initialView: 'note' })
+  await screen.findByText('Laptop')
   const bios = header('fields.BIOS Password')
   if (!bios) {
     throw new Error('no header fields.BIOS Password')

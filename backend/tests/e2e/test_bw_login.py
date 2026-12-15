@@ -92,7 +92,7 @@ def test_log_in_lands_in_the_grid_without_the_password_again(logged_out_page: Pa
     page = logged_out_page
     web_login(page)
     assert web_login_done(page), "the web login did not reach the grid"
-    expect(page.get_by_role("button", name="Log out", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Account menu", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Unlock", exact=True)).to_have_count(0)
 
 

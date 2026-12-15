@@ -1,9 +1,11 @@
-import { Alert, Box, CircularProgress, Typography, useTheme } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, Typography, useTheme } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
 import type {
   BodyScrollEvent,
+  CellKeyDownEvent,
   ColDef,
   ColumnResizedEvent,
+  FullWidthCellKeyDownEvent,
   GridApi,
   GetRowIdParams,
   RowClassParams,
@@ -12,10 +14,12 @@ import type {
   SuppressHeaderKeyboardEventParams,
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { VISUALLY_HIDDEN } from '../shared/visuallyHidden.ts'
 import { cellDescription } from './cellDescription.ts'
-import { FieldHeader } from './ColumnHeader.tsx'
+import { ColumnHeader } from './ColumnHeader.tsx'
+import { ColumnFilterMenu } from './ColumnFilterMenu.tsx'
+import { type ColumnFilterOption, columnFilterValues } from './filters.ts'
 import { matchTooltip } from './matches.ts'
 import { type Revealers, RevealersContext, revealersOf } from './revealers.ts'
 import { markCellEditors } from '../shared/noPasswordManager.ts'
@@ -43,6 +47,8 @@ import SelectionBar from './SelectionBar.tsx'
 import type { NormalizeState } from './dialogs/index.tsx'
 import { useCellMarks } from './useCellMarks.ts'
 import { useGridFilters } from './useGridFilters.ts'
+import { canRevealColumn, type RevealColumn, SecretColumnRevealContext, secretColumnInView, useSecretColumnReveal } from './useSecretColumnReveal.ts'
+import { REVEAL_MS, SecretRevealTimeoutContext } from './reveal.ts'
 import { isMenuKey, useCellEvents } from './useCellEvents.ts'
 import {
   type GridColumn,
@@ -67,15 +73,42 @@ import { NameSuffixContext, type NameSuffixState, outOfViewColumns } from './nam
 import type { MergeColumnsOperation } from '../api/operations.ts'
 import { useWriter } from './writer.ts'
 import { buildOverlay, EMPTY_OVERLAY, shownCells, type ShownRow, shownRows, withExtraColumns } from './queued.ts'
-import { useHideToolNote, useRareFieldsMax } from './display.ts'
+import { useDisplay } from '../api/settings.ts'
 import { orderedRareColumns, RARE_FIELDS_COLUMN, rareColumns } from './rareFields.ts'
 import { useAutoCommit } from '../commit/autoCommit.ts'
 import { queueQueryKey, useQueue } from '../api/queue.ts'
 import { toggled } from '../shared/sets.ts'
 import { useTemplateMatches, useTemplates } from '../api/templates.ts'
 import { columnCounts, nonEmptyColumns } from './columnValues.ts'
+import { columnsInView, type VaultSearchTarget, type VaultView } from './views.ts'
 
 const getRowId = ({ data }: GetRowIdParams<ShownRow>) => data.id
+
+const NEW_ITEM_ROW: ShownRow[] = [{ id: 'new-item-control', revisionDate: '', cells: {} }]
+
+function NewItemRow({ onNewItem }: { onNewItem: () => void }) {
+  return (
+    <Box role="gridcell" sx={{ height: '100%' }}>
+      <Box role="group" aria-label="Add a vault item" sx={{ height: '100%' }}>
+        <Button
+          fullWidth
+          onClick={onNewItem}
+          startIcon={<Box component="span" aria-hidden="true">+</Box>}
+          sx={{
+            height: '100%',
+            borderRadius: 0,
+            justifyContent: 'flex-start',
+            px: 2,
+            textTransform: 'none',
+            '&.Mui-focusVisible': { outlineOffset: -2 },
+          }}
+        >
+          New item
+        </Button>
+      </Box>
+    </Box>
+  )
+}
 
 // Ticking is the only way to select: a click on a cell edits as before. The tool note has no checkbox.
 const ROW_SELECTION: RowSelectionOptions<ShownRow> = {
@@ -85,25 +118,46 @@ const ROW_SELECTION: RowSelectionOptions<ShownRow> = {
   selectAll: 'filtered',
   enableClickSelection: false,
   hideDisabledCheckboxes: true,
-  isRowSelectable: ({ data }) => data !== undefined && !isToolNote(data),
+  isRowSelectable: ({ data, rowPinned }) => !rowPinned && data !== undefined && !isToolNote(data),
 }
 
 // AG Grid's own names of the checkbox column and of a row's checkbox.
 const LOCALE_TEXT = { ariaHeaderSelection: 'Tick rows' }
 
-// The menu of a field, folder or Rare fields header opens with the cell menu's keys: a keyboard
-// cannot reach the button in the header.
-function headerMenuKey(openMenu: (columnId: string, anchor: HTMLElement) => void) {
+type FilterMenuState = HeaderMenuState & { label: string }
+
+function headerMenuKey(
+  openMenu: (columnId: string, anchor: HTMLElement) => void,
+  openFilter: (state: FilterMenuState) => void,
+  toggleSecretColumn: (columnId: RevealColumn) => void,
+) {
   return ({ column, event }: SuppressHeaderKeyboardEventParams<ShownRow>) => {
-    if (!('getColDef' in column) || column.getColDef().headerComponentParams?.innerHeaderComponent !== FieldHeader) {
+    if (event.type !== 'keydown' || !('getColDef' in column)) {
       return false
     }
-    if (event.type !== 'keydown' || !isMenuKey(event)) {
+    const { headerName, headerComponentParams } = column.getColDef()
+    if (headerComponentParams?.innerHeaderComponent !== ColumnHeader) {
       return false
     }
-    event.preventDefault()
-    openMenu(column.getColId(), event.target as HTMLElement)
-    return true
+    const { hasActions, filterable } = headerComponentParams.innerHeaderComponentParams
+    const columnId = column.getColId()
+    const anchor = event.target as HTMLElement
+    if (filterable && canRevealColumn(columnId) && event.altKey && event.key === 'Enter') {
+      event.preventDefault()
+      toggleSecretColumn(columnId)
+      return true
+    }
+    if (filterable && event.altKey && event.key === 'ArrowDown') {
+      event.preventDefault()
+      openFilter({ columnId, label: headerName ?? columnId, anchor })
+      return true
+    }
+    if (hasActions && isMenuKey(event)) {
+      event.preventDefault()
+      openMenu(columnId, anchor)
+      return true
+    }
+    return false
   }
 }
 
@@ -117,19 +171,36 @@ const SELECTION_COLUMN: SelectionColumnDef = {
   suppressMovable: true,
 }
 
-export default function GridPage() {
+interface GridPageProps {
+  view: VaultView
+  onViewChange: (view: VaultView) => void
+  searchTarget?: VaultSearchTarget | null
+  onSearchTargetReached?: (target: VaultSearchTarget) => void
+}
+
+const NO_MERGE_SELECTION: ReadonlySet<string> = new Set()
+
+export default function GridPage({ view, onViewChange, searchTarget = null, onSearchTargetReached }: GridPageProps) {
+  const viewId = useId()
   const grid = useGridData()
   const [showQueued, setShowQueued] = useState(true)
+  const { data: display } = useDisplay()
+  const revealTimeoutMs = display?.secretRevealSeconds === undefined ? REVEAL_MS : display.secretRevealSeconds * 1000
+  const secretReveal = useSecretColumnReveal(view, revealTimeoutMs)
   const queue = useQueue('pending')
   const autoCommit = useAutoCommit()
   const [menu, setMenu] = useState<CellMenuState | null>(null)
   const [openDialog, setOpenDialog] = useState<PageDialogState | null>(null)
+  const newItemRowParams = useMemo(() => ({ onNewItem: () => setOpenDialog({ kind: 'create' }) }), [])
   const templatesDoc = useTemplates()
   const matches = useTemplateMatches()
   const templates = useMemo(() => templatesDoc.data?.templates ?? [], [templatesDoc.data])
   const [headerMenu, setHeaderMenu] = useState<HeaderMenuState | null>(null)
+  const [filterMenu, setFilterMenu] = useState<FilterMenuState | null>(null)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [mergeSelection, setMergeSelection] = useState<Set<string>>(() => new Set())
+  const [mergeSelections, setMergeSelections] = useState<ReadonlyMap<VaultView, ReadonlySet<string>>>(() => new Map())
+  const mergeSelection = mergeSelections.get(view) ?? NO_MERGE_SELECTION
+  const setMergeSelection = (selected: Set<string>) => setMergeSelections((current) => new Map(current).set(view, selected))
   const nearDuplicateGroups = useNearDuplicates()
   const gridRef = useRef<AgGridReact<ShownRow>>(null)
   // The same map for the whole life of the page, filled by the rendered cells.
@@ -148,16 +219,15 @@ export default function GridPage() {
   const { mode } = useColorMode()
 
   const vaultColumns = useMemo(() => grid.data?.columns ?? [], [grid.data])
-  const hideToolNote = useHideToolNote()
+  const hideToolNote = display?.hideToolNote ?? false
   // Taken out here, so every count, list and selection below works on the rows shown.
   const rows = useMemo(
     () => (grid.data?.rows ?? []).filter((row) => !(hideToolNote && isToolNote(row))),
     [grid.data, hideToolNote],
   )
+  const viewRows = useMemo(() => view === 'all' ? rows : rows.filter((row) => row.cells.type === view), [rows, view])
   const toFill = useMemo<ToFill>(() => grid.data?.toFill ?? {}, [grid.data])
-  const rareMax = useRareFieldsMax()
-  const gridFilters = useGridFilters(rows, matches.data, toFill, rareMax)
-  const { visibleRows, hidden, hideEmpty, hideRare } = gridFilters
+  const rareMax = display?.rareFieldsMax ?? 0
   // Over every item but the tool note, whether or not the grid shows it, and on the vault values.
   const rare = useMemo(() => rareColumns(vaultColumns, grid.data?.rows ?? [], rareMax), [vaultColumns, grid.data, rareMax])
   const overlay = useMemo(
@@ -168,6 +238,15 @@ export default function GridPage() {
     [showQueued, queue.data, autoCommit.settling, vaultColumns],
   )
   const columns = useMemo(() => withExtraColumns(vaultColumns, overlay.extraColumns), [vaultColumns, overlay])
+  const viewColumns = useMemo(
+    () => columnsInView(columns, view === 'all' ? rows : shownRows(viewRows, overlay), view),
+    [columns, view, rows, viewRows, overlay],
+  )
+  const chooserColumns = useMemo(
+    () => viewColumns.flatMap((column) => (column.id === NAME_COLUMN ? [column, TEMPLATE_CHOOSER_COLUMN] : [column])),
+    [viewColumns],
+  )
+  const rareColumnList = useMemo(() => orderedRareColumns(viewColumns, rare), [viewColumns, rare])
   const queuedOnly = useMemo(() => new Set(overlay.extraColumns.map((column) => column.id)), [overlay])
   const columnsById = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns])
   const writer = useWriter(rows, autoCommit.clearConflicts)
@@ -183,12 +262,34 @@ export default function GridPage() {
     () => cellFormats(matches.data, templates, isSecretColumn),
     [matches.data, templates, isSecretColumn],
   )
+  const gridFilters = useGridFilters({
+    rows: viewRows, matches: matches.data, formats, rareColumns: rareColumnList, toFill, rareMax, view, chooserColumns, searchTarget,
+  })
+  const { visibleRows, hidden, hideEmpty, hideRare, columnFilters } = gridFilters
+  const filterColumnId = filterMenu?.columnId
+  const filterChoices = useMemo(() => {
+    const values = new Map<string, ColumnFilterOption>()
+    let canSearch = false
+    let canFilterFormat = false
+    if (filterColumnId !== undefined) {
+      for (const row of viewRows) {
+        const { options, text } = columnFilterValues(row, filterColumnId, matches.data, rareColumnList)
+        for (const option of options) {
+          values.set(option.value, option)
+        }
+        canSearch ||= text.length > 0
+        canFilterFormat ||= formats.get(row.id)?.has(filterColumnId) === true
+      }
+    }
+    const options = [...values.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+    return { options, canSearch, canFilterFormat }
+  }, [filterColumnId, viewRows, matches.data, rareColumnList, formats])
   const { marks, rowClassRules } = useCellMarks(gridRef, {
     conflicts,
     failedCells: autoCommit.failure?.errorCells,
     toFill,
     formats,
-    searchWords: gridFilters.searchWords,
+    searchHit: gridFilters.searchHit,
     commitStatus: autoCommit.status,
   })
   // The rows keep their old styles (the tool note's background) after the theme changes.
@@ -203,48 +304,72 @@ export default function GridPage() {
     [rowData, selectedIds],
   )
   // The ticks go when a search or filter changes which rows are shown.
-  const shownIds = visibleRows.map((row) => row.id).join('\n')
+  const shownIds = useMemo(() => visibleRows.map((row) => row.id).join('\n'), [visibleRows])
   useEffect(() => {
     gridRef.current?.api?.deselectAll()
-  }, [shownIds])
-  const templateHidden = hidden.has(TEMPLATE_COLUMN)
+  }, [shownIds, view])
+  const templateHidden = !columnsById.has(NAME_COLUMN) || hidden.has(TEMPLATE_COLUMN)
   const templateColumn = useMemo(
-    () => templateColumnDef(matches.data, templates, templateHidden, isSecretColumn),
-    [matches.data, templates, templateHidden, isSecretColumn],
-  )
-  const chooserColumns = useMemo(
-    () => columns.flatMap((column) => (column.id === NAME_COLUMN ? [column, TEMPLATE_CHOOSER_COLUMN] : [column])),
-    [columns],
+    () => templateColumnDef(matches.data, templates, templateHidden, isSecretColumn, marks),
+    [matches.data, templates, templateHidden, isSecretColumn, marks],
   )
   const [outOfView, setOutOfView] = useState<ReadonlySet<string>>(() => new Set())
   const suffixState = useMemo<NameSuffixState>(() => ({ outOfView, matches: matches.data }), [outOfView, matches.data])
   // A listed cell has no value yet, and hiding the empty columns must not hide what is to fill in.
   const filled = useMemo(() => {
+    if (!hideEmpty) {
+      return null
+    }
     const columnIds = nonEmptyColumns(rowData.map((row) => ({ ...row, cells: shownCells(row) })))
     return new Set([...columnIds, ...rowData.flatMap((row) => toFill[row.id] ?? [])])
-  }, [rowData, toFill])
+  }, [hideEmpty, rowData, toFill])
   // Over every item of the vault, not the rows a search or filter shows.
   const counts = useMemo(() => columnCounts(rows), [rows])
   const rareFieldsColumn = useMemo(
-    () => rareFieldsColumnDef(orderedRareColumns(vaultColumns, rare), rareMax, marks),
-    [vaultColumns, rare, rareMax, marks],
+    () => rareFieldsColumnDef(rareColumnList, rareMax, marks),
+    [rareColumnList, rareMax, marks],
   )
   const columnDefs = useMemo(
     () =>
       buildColumnDefs(
-        columns,
-        (id) => hidden.has(id) || (hideEmpty && !filled.has(id)) || (hideRare && rare.has(id)),
+        viewColumns,
+        (id) => hidden.has(id) || (filled !== null && !filled.has(id)) || (hideRare && rare.has(id)),
         marks,
         templateColumn,
         queuedOnly,
         counts,
         rareFieldsColumn,
       ),
-    [columns, hidden, hideEmpty, filled, hideRare, rare, marks, templateColumn, queuedOnly, counts, rareFieldsColumn],
+    [viewColumns, hidden, filled, hideRare, rare, marks, templateColumn, queuedOnly, counts, rareFieldsColumn],
   )
+
+  const revealSearchTarget = useCallback((api: GridApi<ShownRow>) => {
+    if (!searchTarget || api.getGridOption('rowData') !== rowData) {
+      return
+    }
+    const index = api.getRowNode(searchTarget.itemId)?.rowIndex
+    if (index == null) {
+      return
+    }
+    api.ensureIndexVisible(index, 'middle')
+    api.setFocusedCell(index, NAME_COLUMN)
+    onSearchTargetReached?.(searchTarget)
+  }, [searchTarget, rowData, onSearchTargetReached])
+
+  useEffect(() => {
+    const api = gridRef.current?.api
+    if (api) {
+      revealSearchTarget(api)
+    }
+  }, [revealSearchTarget])
 
   // Every scroll event lands here, so the state only changes when the set does.
   function updateOutOfView(api: GridApi<ShownRow>) {
+    for (const columnId of secretReveal.active.keys()) {
+      if (!secretColumnInView(api, columnId)) {
+        secretReveal.hide(columnId)
+      }
+    }
     const next = outOfViewColumns(api)
     setOutOfView((current) =>
       current.size === next.size && [...next].every((id) => current.has(id)) ? current : next,
@@ -291,12 +416,28 @@ export default function GridPage() {
     onApply: apply,
   })
 
+  function handleGridKeyDown(event: CellKeyDownEvent<ShownRow> | FullWidthCellKeyDownEvent<ShownRow>) {
+    if (event.node.rowPinned !== 'top') {
+      gridEvents.onCellKeyDown(event)
+      return
+    }
+    const key = event.event
+    if (
+      key instanceof KeyboardEvent && (key.key === 'Enter' || key.key === ' ') &&
+      key.target instanceof Element && key.target.classList.contains('ag-full-width-row')
+    ) {
+      key.preventDefault()
+      newItemRowParams.onNewItem()
+    }
+  }
+
   // The focused cell's marks and tooltip as its description, which a screen reader reads after
   // the value. Set again when the rows or their marks change, as the grid keeps the focus.
   const describedCell = useRef<Element | null>(null)
   function describeFocusedCell() {
     const api = gridRef.current?.api
-    const focused = api?.getFocusedCell()
+    const current = api?.getFocusedCell()
+    const focused = current?.rowPinned ? undefined : current
     const data = focused ? api?.getDisplayedRowAtIndex(focused.rowIndex)?.data : undefined
     const columnId = focused?.column.getColId()
     const element =
@@ -326,7 +467,10 @@ export default function GridPage() {
   }
   useEffect(describeFocusedCell)
 
-  const headerKeyDown = useMemo(() => headerMenuKey((columnId, anchor) => setHeaderMenu({ columnId, anchor })), [])
+  const headerKeyDown = useMemo(
+    () => headerMenuKey((columnId, anchor) => setHeaderMenu({ columnId, anchor }), setFilterMenu, secretReveal.toggle),
+    [secretReveal.toggle],
+  )
   const defaultColDef = useMemo<ColDef<ShownRow>>(
     () => ({ initialWidth: 160, resizable: true, sortable: true, suppressHeaderKeyboardEvent: headerKeyDown }),
     [headerKeyDown],
@@ -363,9 +507,11 @@ export default function GridPage() {
     () => ({
       nearDuplicates: nearDuplicatesByColumn(nearDuplicateGroups.data ?? []),
       openMenu: (columnId, anchor) => setHeaderMenu({ columnId, anchor }),
+      openFilter: (columnId, label, anchor) => setFilterMenu({ columnId, label, anchor }),
+      filteredColumns: new Set(columnFilters.keys()),
       mergeColumns: (columnIds) => setOpenDialog({ kind: 'normalize', dialog: { kind: 'mergeColumns', columnIds } }),
     }),
-    [nearDuplicateGroups.data],
+    [nearDuplicateGroups.data, columnFilters],
   )
 
   if (grid.isPending) {
@@ -383,34 +529,32 @@ export default function GridPage() {
     )
   }
 
-  return (
+  const page = (
     <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
       {/* Every other page starts with its name as a heading. */}
       <Typography variant="h5" component="h2" sx={VISUALLY_HIDDEN}>
         Vault
       </Typography>
       <RenamedNoteAlert doc={templatesDoc.data} onFeedback={setFeedback} />
-      <GridToolbar
-        selected={mergeSelection}
-        onSelected={setMergeSelection}
-        onMergeSelected={() => openNormalize({ kind: 'mergeColumns', columnIds: [...mergeSelection] })}
-        {...gridFilters.toolbar}
-        showQueued={showQueued}
-        onShowQueued={setShowQueued}
-        columns={chooserColumns}
-        shown={visibleRows.length}
-        total={rows.length}
-        templateNames={templates.map((template) => template.name)}
-        onNewItem={() => setOpenDialog({ kind: 'create' })}
-      />
-      <Box ref={gridBoxRef} sx={{ flexGrow: 1, minHeight: 300, ...gridCellStyles(theme) }}>
+      <Box
+        ref={gridBoxRef}
+        role="tabpanel"
+        id={`${viewId}-panel`}
+        aria-labelledby={`${viewId}-${view}`}
+        sx={{ flexGrow: 1, minHeight: 0, ...gridCellStyles(theme) }}
+      >
         <HeaderContext value={headerActions}>
           <NameSuffixContext value={suffixState}>
             <RevealersContext value={revealers}>
+            <SecretColumnRevealContext value={secretReveal}>
             <AgGridReact<ShownRow>
               ref={gridRef}
               theme={mode === 'dark' ? GRID_THEME_DARK : GRID_THEME_LIGHT}
               rowData={rowData}
+              pinnedTopRowData={NEW_ITEM_ROW}
+              isFullWidthRow={({ rowNode }) => rowNode.rowPinned === 'top'}
+              fullWidthCellRenderer={NewItemRow}
+              fullWidthCellRendererParams={newItemRowParams}
               columnDefs={columnDefs}
               getRowId={getRowId}
               rowSelection={ROW_SELECTION}
@@ -424,17 +568,22 @@ export default function GridPage() {
               // About 70 columns: rendering them all keeps horizontal scrolling smooth
               // and every column reachable in tests (jsdom has no layout).
               suppressColumnVirtualisation
+              animateRows={false}
+              rowBuffer={4}
               tooltipShowDelay={500}
               enableCellTextSelection
               // The app queues edits with POST /api/queue (useWriter) and reloads, the grid never changes its own data.
               readOnlyEdit
               onColumnResized={handleColumnResized}
               onGridReady={({ api }) => updateOutOfView(api)}
+              onFirstDataRendered={({ api }) => revealSearchTarget(api)}
+              onRowDataUpdated={({ api }) => revealSearchTarget(api)}
               onDisplayedColumnsChanged={({ api }) => updateOutOfView(api)}
               onColumnMoved={({ api }) => updateOutOfView(api)}
               onGridSizeChanged={({ api }) => updateOutOfView(api)}
               onBodyScroll={handleBodyScroll}
               {...gridEvents}
+              onCellKeyDown={handleGridKeyDown}
               // Tab leaves the grid instead of going through its thousands of cells, the arrow keys move in it.
               tabToNextCell={() => false}
               tabToNextHeader={() => false}
@@ -443,6 +592,7 @@ export default function GridPage() {
               onCellFocused={describeFocusedCell}
               localeText={LOCALE_TEXT}
             />
+            </SecretColumnRevealContext>
             </RevealersContext>
           </NameSuffixContext>
         </HeaderContext>
@@ -454,6 +604,20 @@ export default function GridPage() {
           onClear={clearSelection}
         />
       )}
+      <GridToolbar
+        view={view}
+        viewId={viewId}
+        onViewChange={onViewChange}
+        selected={mergeSelection}
+        onSelected={setMergeSelection}
+        onMergeSelected={() => openNormalize({ kind: 'mergeColumns', columnIds: [...mergeSelection] })}
+        {...gridFilters.toolbar}
+        showQueued={showQueued}
+        onShowQueued={setShowQueued}
+        columns={chooserColumns}
+        shown={visibleRows.length}
+        total={viewRows.length}
+      />
       <CellMenu
         state={menu}
         onClose={() => setMenu(null)}
@@ -496,6 +660,20 @@ export default function GridPage() {
         onManageFolders={() => setOpenDialog({ kind: 'folders' })}
         onSetRareFieldsMax={() => setOpenDialog({ kind: 'rareFields' })}
       />
+      {filterMenu && (
+        <ColumnFilterMenu
+          key={filterMenu.columnId}
+          anchor={filterMenu.anchor}
+          label={filterMenu.label}
+          filter={columnFilters.get(filterMenu.columnId)}
+          {...filterChoices}
+          onClose={() => setFilterMenu(null)}
+          onApply={(filter) => {
+            gridFilters.setColumnFilter(filterMenu.columnId, filter)
+            setFilterMenu(null)
+          }}
+        />
+      )}
       {openDialog && (
         <PageDialog
           state={openDialog}
@@ -529,4 +707,5 @@ export default function GridPage() {
       <FeedbackSnackbar feedback={writer.feedback} onClose={() => setFeedback(null)} />
     </Box>
   )
+  return <SecretRevealTimeoutContext value={revealTimeoutMs}>{page}</SecretRevealTimeoutContext>
 }

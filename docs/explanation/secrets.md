@@ -4,7 +4,7 @@ bwtidy treats some values as secret. Such a value stays in your vault and in
 encrypted files. The worker holds it in memory while you are logged in. You
 see one only when you reveal it.
 
-```graphviz alt="Your vault loads into the worker's memory at the unlock. From there a secret reaches the grid one revealed cell at a time. An export of the vault goes into the backups encrypted with your master password. A grid edit or a new item's secret waits age-encrypted in the queue until the worker decrypts it for its write. No log or error message gets a secret, and no MCP answer or Change log row does either."
+```graphviz alt="Your vault loads into the worker's memory at the unlock. From there the grid requests each revealed cell on its own. An export of the vault goes into the backups encrypted with your master password. A grid edit or a new item's secret waits age-encrypted in the queue until the worker decrypts it for its write. No log or error message gets a secret, and no MCP answer or Change log row does either."
 digraph {
   rankdir=TB
   nodesep=0.35
@@ -14,7 +14,7 @@ digraph {
   edge [fontname="sans-serif" fontsize=12 color="#455a64"]
   vault [label="Your vault" shape=cylinder fillcolor="#e8eaf6"]
   worker [label="Worker's memory\nwhile you are logged in" fillcolor="#e8eaf6"]
-  grid [label="Grid\neach revealed cell\nfor up to 30 seconds"]
+  grid [label="Grid\neach revealed cell\nwhile in view"]
   queue [label="Queue in SQLite\nage-encrypted" shape=cylinder fillcolor="#f1f8e9" color="#558b2f"]
   backups [label="Backups\nencrypted with your\nmaster password" shape=cylinder fillcolor="#f1f8e9" color="#558b2f"]
   never [label="Logs\nerror messages\nMCP answers\nChange log" fillcolor="#ffebee" color="#c62828" fontcolor="#b71c1c"]
@@ -46,10 +46,15 @@ file names are plain too.
 
 ## In the grid
 
-Secret cells are masked. A click reveals one cell and fetches its value from
-the worker on its own. The value shows until a second click hides it or its
-row scrolls away. It hides by itself after 30 seconds. The browser never
-caches it.
+Secret cells are masked. Click a cell's eye to fetch its value from the
+worker. The browser never caches it. The value is masked when the cell
+leaves view or when you leave the Vault page. The
+[Secret reveal timeout](../reference/ui.md#settings) also masks it
+unless you set it to 0.
+
+The [column eyes](../reference/ui.md#cells) reveal saved passwords or TOTP
+codes. Each visible cell requests its value on its own. A TOTP cell shows
+only the current code and its countdown. Queued secrets stay masked.
 
 A column is secret when any item has a hidden field of that name. On another
 item the same column can hold a text field. The grid shows that value plain

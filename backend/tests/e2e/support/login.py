@@ -8,7 +8,7 @@ import os
 from playwright.sync_api import BrowserContext, Locator, Page, expect
 
 from bwtidy.protocol import CONSENT_ACCEPTED, CONSENT_COOKIE
-from support.pages import UNLOCK_TIMEOUT
+from support.pages import UNLOCK_TIMEOUT, choose_account_action
 
 ## dev credentials from dev/README.md, never used anywhere else
 PASSWORD = "bwtidy-dev-password-1"
@@ -95,8 +95,8 @@ LOG_OUT_OF_BITWARDEN = (
 
 
 def log_out_dialog(page: Page, *, bitwarden: bool = False) -> Locator:
-    """Open Log out in the app bar and set its Bitwarden box, without confirming."""
-    page.get_by_role("button", name="Log out", exact=True).click()
+    """Open Log out from Account and set its Bitwarden box, without confirming."""
+    choose_account_action(page, "Log out")
     dialog = page.get_by_role("dialog", name="Log out")
     box = dialog.get_by_role("checkbox", name=LOG_OUT_OF_BITWARDEN)
     expect(box).not_to_be_checked()

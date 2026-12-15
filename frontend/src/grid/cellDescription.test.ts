@@ -32,7 +32,7 @@ test('the marks that only show as colors are said in words, one sentence each', 
     isConflictCell: () => true,
     isFailedCell: () => true,
     isToFillCell: () => true,
-    searchWords: () => ['user'],
+    searchHit: () => true,
   })
   expect(cellDescription(username, login, all)).toBe(
     [CONFLICT_CELL_TEXT, FAILED_CELL_TEXT, `${TO_FILL_TOOLTIP}.`, SEARCH_HIT_TEXT].join(' '),

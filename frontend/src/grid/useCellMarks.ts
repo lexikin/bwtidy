@@ -13,7 +13,7 @@ interface CellMarkSources {
   failedCells: ConflictMarks | undefined
   toFill: ToFill
   formats: CellFormats
-  searchWords: string[]
+  searchHit: CellMarks['searchHit']
   commitStatus: AutoCommitStatus | undefined
 }
 
@@ -25,7 +25,7 @@ interface CellMarkSources {
 // and new column definitions on every render would redraw the grid each time.
 export function useCellMarks(
   gridRef: RefObject<AgGridReact<ShownRow> | null>,
-  { conflicts, failedCells, toFill, formats, searchWords, commitStatus }: CellMarkSources,
+  { conflicts, failedCells, toFill, formats, searchHit, commitStatus }: CellMarkSources,
 ): { marks: CellMarks; rowClassRules: RowClassRules<ShownRow> } {
   const conflictsRef = useRef(conflicts)
   const failedRef = useRef(failedCells)
@@ -42,19 +42,18 @@ export function useCellMarks(
   useEffect(() => {
     statusRef.current = commitStatus
   }, [commitStatus])
-  // Set while rendering, so typing in the search box does not rebuild the column definitions.
-  const wordsRef = useRef(searchWords)
-  wordsRef.current = searchWords
+  const searchRef = useRef(searchHit)
   useEffect(() => {
+    searchRef.current = searchHit
     gridRef.current?.api?.refreshCells({ force: true })
-  }, [gridRef, searchWords])
+  }, [gridRef, searchHit])
   const marks = useMemo<CellMarks>(
     () => ({
       isConflictCell: (itemId, columnId) => conflictsRef.current.get(itemId)?.has(columnId) ?? false,
       isFailedCell: (itemId, columnId) => failedRef.current?.get(itemId)?.has(columnId) ?? false,
       isToFillCell: (itemId, columnId) => isToFill(toFillRef.current, itemId, columnId),
       formatOf: (itemId, columnId) => formatsRef.current.get(itemId)?.get(columnId),
-      searchWords: () => wordsRef.current,
+      searchHit: (row, columnId) => searchRef.current(row, columnId),
       commitNote: () => commitText(statusRef.current, Date.now()),
     }),
     [],

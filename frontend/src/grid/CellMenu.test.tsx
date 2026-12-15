@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { jsonResponse, type mockFetch } from '../test-utils.tsx'
 import type { GridData, GridRow } from '../api/grid.ts'
-import { gridAnswer, gridColumn, renderGrid, type Routes } from './testSupport.tsx'
+import { gridAnswer, gridColumn, renderWideGrid, type Routes } from './testSupport.tsx'
 import { toFillAction } from './toFill.ts'
 
 afterEach(() => {
@@ -53,7 +53,7 @@ function marks(fetchMock: ReturnType<typeof mockFetch>): unknown[] {
 }
 
 test('a listed cell offers Unmark, and the chip goes with the answer', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes(() => jsonResponse(200, { entryId: 7, toFill: {} })) })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes(() => jsonResponse(200, { entryId: 7, toFill: {} })) })
   await screen.findByText('Code forge')
   expect(screen.getByRole('button', { name: 'To fill in (1)' })).toBeInTheDocument()
 
@@ -66,7 +66,7 @@ test('a listed cell offers Unmark, and the chip goes with the answer', async () 
 })
 
 test('an empty secret cell offers Mark to fill in', async () => {
-  const { fetchMock } = renderGrid(grid, {
+  const { fetchMock } = await renderWideGrid(grid, {
     routes: routes(() =>
     jsonResponse(200, { entryId: 8, toFill: { 'item-1': ['login.password'], 'item-2': ['fields.BIOS Password'] } })),
   })
@@ -81,7 +81,7 @@ test('an empty secret cell offers Mark to fill in', async () => {
 })
 
 test('a refused mark says why', async () => {
-  renderGrid(grid, { routes: routes(() => jsonResponse(422, { detail: 'login.password has a value already' })) })
+  await renderWideGrid(grid, { routes: routes(() => jsonResponse(422, { detail: 'login.password has a value already' })) })
   await screen.findByText('Code forge')
 
   const menu = await openMenu('item-1', 'login.password')
@@ -91,7 +91,7 @@ test('a refused mark says why', async () => {
 })
 
 test('a filled secret cell and a cell that is no secret offer neither', async () => {
-  renderGrid(grid, { routes: routes(() => jsonResponse(500)) })
+  await renderWideGrid(grid, { routes: routes(() => jsonResponse(500)) })
   await screen.findByText('Mail')
 
   for (const [itemId, columnId] of [
@@ -157,7 +157,7 @@ const attachmentsGrid: GridData = {
 }
 
 test('an attachments cell of an item with attachments offers Rename attachments, which opens its dialog', async () => {
-  renderGrid(attachmentsGrid, { routes: routes(() => jsonResponse(500)) })
+  await renderWideGrid(attachmentsGrid, { routes: routes(() => jsonResponse(500)) })
   await screen.findByText('Wiki')
 
   const menu = await openMenu('item-1', 'attachments')
@@ -169,7 +169,7 @@ test('an attachments cell of an item with attachments offers Rename attachments,
 })
 
 test('Rename attachments is not offered on another column, an item without attachments or the tool note', async () => {
-  renderGrid(attachmentsGrid, { routes: routes(() => jsonResponse(500)) })
+  await renderWideGrid(attachmentsGrid, { routes: routes(() => jsonResponse(500)) })
   await screen.findByText('Wiki')
 
   for (const [itemId, columnId] of [
@@ -185,7 +185,7 @@ test('Rename attachments is not offered on another column, an item without attac
 })
 
 test('an edit attempt on an attachments cell points to the cell menu', async () => {
-  renderGrid(attachmentsGrid, { routes: routes(() => jsonResponse(500)) })
+  await renderWideGrid(attachmentsGrid, { routes: routes(() => jsonResponse(500)) })
   await screen.findByText('Wiki')
 
   for (const attempt of [

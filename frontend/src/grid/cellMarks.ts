@@ -1,4 +1,5 @@
 import type { CellFormat } from './formats.ts'
+import type { GridRow } from '../api/grid.ts'
 
 // What the cell class rules and tooltips of the grid read when they run.
 
@@ -15,7 +16,7 @@ export interface CellMarks {
   isToFillCell: IsMarkedCell
   // The cell's format, when the template the row's template column shows has a datatype on it.
   formatOf: (itemId: string, columnId: string) => CellFormat | undefined
-  searchWords: () => string[]
+  searchHit: (row: GridRow, columnId: string) => boolean
   // When the auto-commit writes the unsaved edits, for the tooltips.
   commitNote: () => string | undefined
 }
@@ -25,6 +26,6 @@ export const noCellMarks: CellMarks = {
   isFailedCell: () => false,
   isToFillCell: () => false,
   formatOf: () => undefined,
-  searchWords: () => [],
+  searchHit: () => false,
   commitNote: () => undefined,
 }

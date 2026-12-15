@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest'
 import type { GridColumn, GridRow } from '../api/grid.ts'
+import { columnFilterValues, matchesColumnSearch } from './filters.ts'
 import {
   orderedRareColumns,
   parseRareFieldsMax,
   rareColumns,
   rareEntries,
   rareFieldsHeader,
-  rareMatchesSearch,
+  RARE_FIELDS_COLUMN,
   rareText,
 } from './rareFields.ts'
 import { gridColumn } from './testSupport.tsx'
@@ -116,11 +117,11 @@ test('two columns with the same label keep their full coordinates', () => {
 
 test('the search finds a shown value, never a secret one', () => {
   const rare = orderedRareColumns(columns, rareColumns(columns, rows, 2))
-  const entries = rareEntries(rows[0], rare)
-  expect(rareMatchesSearch(entries, ['b.example'])).toBe(true)
-  expect(rareMatchesSearch(entries, ['20'])).toBe(true)
-  expect(rareMatchesSearch(entries, ['masked'])).toBe(false)
-  expect(rareMatchesSearch(entries, ['sudo'])).toBe(false)
+  const { options, text } = columnFilterValues(rows[0], RARE_FIELDS_COLUMN, undefined, rare)
+  expect(options).toContainEqual({ value: 'hidden', label: '(Hidden)' })
+  expect(matchesColumnSearch(text, ['b.example', '20'])).toBe(true)
+  expect(matchesColumnSearch(text, ['hidden'])).toBe(false)
+  expect(matchesColumnSearch(text, ['sudo'])).toBe(false)
 })
 
 test('N is a whole number from 0 to 99', () => {

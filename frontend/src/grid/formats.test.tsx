@@ -4,7 +4,7 @@ import { advanceClock, jsonResponse, type mockFetch, waitForPolls } from '../tes
 import { type CellMarks, noCellMarks } from './cellMarks.ts'
 import { type CellFormat, cellFormats, FORMAT_CLASSES, liveFormatText } from './formats.ts'
 import { columnDef } from './columns.tsx'
-import { gridAnswer, gridColumn, renderGrid, type Routes } from './testSupport.tsx'
+import { gridAnswer, gridColumn, openColumnFilter, renderGrid, renderWideGrid, type Routes, toggleColumn } from './testSupport.tsx'
 import type { ShownRow } from './queued.ts'
 import type { FormatScore, Template, TemplateMatches, TemplateScore } from '../api/templates.ts'
 
@@ -134,7 +134,7 @@ function posted(fetchMock: ReturnType<typeof mockFetch>): unknown[] {
 }
 
 test('a cell gets the mark of its format in the template its row shows, and no other cell does', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await gridShown()
 
   await waitFor(() => expect(cell('full', 'fields.PIN')).toHaveClass(FORMAT_CLASSES.full))
@@ -242,7 +242,7 @@ test('the live text says how a value matches', () => {
 test('the inline editor shows the result live, and a value off its format still saves', async () => {
   // The live check waits CHECK_DELAY_MS after each change, on the fake clock.
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  const { fetchMock } = renderGrid(grid, {
+  const { fetchMock } = await renderWideGrid(grid, {
     routes: routes({
       [`POST /api/datatypes/${PIN_ID}/check`]: (init) =>
         jsonResponse(
@@ -274,7 +274,7 @@ test('the inline editor shows the result live, and a value off its format still 
 test('notes with a datatype get the same text under a text area', async () => {
   // The live check waits CHECK_DELAY_MS after each change, on the fake clock.
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  renderGrid(grid, {
+  await renderWideGrid(grid, {
     routes: routes({
       [`POST /api/datatypes/${NOTE_ID}/check`]: () =>
         jsonResponse(200, { score: 0.5, distance: 2, firstEdit: 3, expected: 'a letter', tooLong: false }),
@@ -289,7 +289,7 @@ test('notes with a datatype get the same text under a text area', async () => {
 })
 
 test('a cell without a datatype keeps the grid\'s own editor and sends no check', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await gridShown()
 
   fireEvent.doubleClick(cell('full', 'fields.Other'), { detail: 2 })
@@ -301,7 +301,7 @@ test('a cell without a datatype keeps the grid\'s own editor and sends no check'
 test('the secret dialog shows the result live and never blocks the save', async () => {
   // The live check waits CHECK_DELAY_MS after each change, on the fake clock.
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  const { fetchMock } = renderGrid(grid, {
+  const { fetchMock } = await renderWideGrid(grid, {
     routes: routes({
       [`POST /api/datatypes/${PIN_ID}/check`]: () =>
         jsonResponse(200, { score: 0.8, distance: 1, firstEdit: 0, expected: 'a digit', tooLong: false }),
@@ -326,15 +326,14 @@ test('the secret dialog shows the result live and never blocks the save', async 
 test('the secret dialog of a cell without a datatype sends no check', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const noDatatype: Template = { ...computer, coordinates: computer.coordinates.slice(0, 2) }
-  const { fetchMock } = renderGrid(grid, {
+  const { fetchMock } = await renderWideGrid(grid, {
     routes: routes({
       'GET /api/templates': () => jsonResponse(200, { templates: [noDatatype] }),
       'GET /api/template-matches': () =>
         jsonResponse(200, { near: { match: null, scores: [score(5.6, [format('fields.PIN', 0.8)])] } }),
     }),
   })
-  await screen.findByText('Full')
-  await waitFor(() => expect(cell('near', 'template')).toHaveTextContent('Computer 5.60/7'))
+  await gridShown()
 
   fireEvent.doubleClick(cell('near', 'fields.BIOS password'), { detail: 2 })
   const dialog = await screen.findByRole('dialog')
@@ -348,7 +347,7 @@ test('every URI in the list dialog shows its own result', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const site: Template = { name: 'Computer', type: 1, coordinates: [{ kind: 'path', path: 'login.uris', datatype: PIN_ID }] }
   const row = { id: 'site', revisionDate: '2026-10-05T10:00:00Z', cells: { name: 'Site', type: 'login', 'login.uris': ['a', 'b'] } }
-  renderGrid(grid, {
+  await renderWideGrid(grid, {
     routes: routes({
       'GET /api/grid': () => jsonResponse(200, { ...grid, rows: [row] }),
       'GET /api/templates': () => jsonResponse(200, { templates: [site] }),
@@ -367,7 +366,7 @@ test('every URI in the list dialog shows its own result', async () => {
 
 test('a refused check shows nothing and blocks nothing', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  renderGrid(grid, { routes: routes({ [`POST /api/datatypes/${PIN_ID}/check`]: () => jsonResponse(404, { detail: 'No such datatype' }) }) })
+  await renderWideGrid(grid, { routes: routes({ [`POST /api/datatypes/${PIN_ID}/check`]: () => jsonResponse(404, { detail: 'No such datatype' }) }) })
   await gridShown()
 
   fireEvent.doubleClick(cell('near', 'fields.BIOS password'), { detail: 2 })
@@ -378,23 +377,27 @@ test('a refused check shows nothing and blocks nothing', async () => {
   expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled()
 })
 
-test('the Format filter keeps the rows off their format, or only the partial ones', async () => {
-  renderGrid(grid, { routes: routes() })
+test('the Format filter uses each column’s datatype results', async () => {
+  await renderWideGrid(grid, { routes: routes() })
   await gridShown()
   const names = () => rowNames().sort()
   expect(names()).toEqual(['Empty', 'Full', 'Near', 'Plain'])
 
-  async function choose(option: string) {
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Format' }))
+  async function choose(column: string, option: string) {
+    const menu = await openColumnFilter(column)
+    fireEvent.mouseDown(menu.getByRole('combobox', { name: 'Format' }))
     fireEvent.click(await screen.findByRole('option', { name: option }))
+    fireEvent.click(menu.getByRole('button', { name: 'Apply' }))
   }
 
-  await choose('Off their format')
+  await choose('PIN', 'Off their format')
   await waitFor(() => expect(names()).toEqual(['Empty', 'Near']))
-  await choose('Partial')
+  await choose('PIN', 'Partial')
   await waitFor(() => expect(names()).toEqual(['Near']))
-  await choose('All')
+  await choose('PIN', 'All')
   await waitFor(() => expect(names()).toEqual(['Empty', 'Full', 'Near', 'Plain']))
+  await choose('BIOS password', 'Off their format')
+  await waitFor(() => expect(names()).toEqual(['Near']))
 })
 
 test('sorting the template column sorts by the score', async () => {
@@ -402,6 +405,7 @@ test('sorting the template column sorts by the score', async () => {
   const low = { match: null, scores: [{ ...score(10.5, []), total: 21, score: 0.5 }] }
   renderGrid(grid, { routes: routes({ 'GET /api/template-matches': () => jsonResponse(200, { ...matches, empty: low }) }) })
   await screen.findByText('Full')
+  await toggleColumn('template')
   await waitFor(() => expect(cell('empty', 'template')).toHaveTextContent('Computer 10.50/21'))
 
   const header = document.querySelector<HTMLElement>('.ag-header-cell[col-id="template"] .ag-header-cell-label')!
@@ -412,7 +416,7 @@ test('sorting the template column sorts by the score', async () => {
 })
 
 test('hovering a near miss in the grid lists the format, without the expected text for a secret', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await gridShown()
   const template = cell('near', 'template')
   fakeOffsetParent()

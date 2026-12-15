@@ -1,9 +1,11 @@
+import { Button, Menu, MenuList } from '@mui/material'
 import { createTheme } from '@mui/material/styles'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { jsonResponse, mockFetch, renderWithQuery } from '../test-utils.tsx'
 import { mcpBarSx } from './mcpStyle.ts'
-import McpToggle from './McpToggle.tsx'
+import { useMcpAccountControls } from './McpToggle.tsx'
 import type { McpTokenInfo } from '../api/session.ts'
 import { expiryWarning } from './mcpToken.ts'
 
@@ -13,10 +15,41 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function Controls() {
+  const { toggleItem, tokenItem, overlays } = useMcpAccountControls()
+  return (
+    <>
+      <MenuList aria-label="Account">
+        {toggleItem}
+        {tokenItem}
+      </MenuList>
+      {overlays}
+    </>
+  )
+}
+
+function AccountControlsMenu() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const close = () => setAnchor(null)
+  const { toggleItem, tokenItem, overlays } = useMcpAccountControls(close)
+  return (
+    <>
+      <Button onClick={(event) => setAnchor(event.currentTarget)}>Account</Button>
+      {anchor && (
+        <Menu anchorEl={anchor} open onClose={close} slotProps={{ list: { 'aria-label': 'Account' } }}>
+          {toggleItem}
+          {tokenItem}
+        </Menu>
+      )}
+      {overlays}
+    </>
+  )
+}
+
 // The switch once the session has answered, which enables it.
 async function readySwitch() {
-  const toggle = await screen.findByRole('switch', { name: 'MCP' })
-  await waitFor(() => expect(toggle).toBeEnabled())
+  const toggle = await screen.findByRole('menuitemcheckbox', { name: 'MCP' })
+  await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'))
   return toggle
 }
 
@@ -38,8 +71,8 @@ function shell(mcpEnabled: boolean, mcp: (init: RequestInit) => Response, mcpTok
 
 test('the switch reflects mcpEnabled from the session', async () => {
   shell(true, () => jsonResponse(200, { mcpEnabled: true }))
-  renderWithQuery(<McpToggle />)
-  await waitFor(() => expect(screen.getByRole('switch', { name: 'MCP' })).toBeChecked())
+  renderWithQuery(<Controls />)
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).toBeChecked())
 })
 
 test('switching posts the change and shows the answer', async () => {
@@ -47,47 +80,48 @@ test('switching posts the change and shows the answer', async () => {
     const { enabled } = JSON.parse(String(init.body)) as { enabled: boolean }
     return jsonResponse(200, { mcpEnabled: enabled })
   })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
 
   const toggle = await readySwitch()
   expect(toggle).not.toBeChecked()
   fireEvent.click(toggle)
 
-  await waitFor(() => expect(screen.getByRole('switch', { name: 'MCP' })).toBeChecked())
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).toBeChecked())
   const call = fetchMock.mock.calls.find(([path]) => path === '/api/mcp')
   expect(call?.[1]?.method).toBe('POST')
   expect(JSON.parse(String(call?.[1]?.body))).toEqual({ enabled: true })
 
-  fireEvent.click(screen.getByRole('switch', { name: 'MCP' }))
-  await waitFor(() => expect(screen.getByRole('switch', { name: 'MCP' })).not.toBeChecked())
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'MCP' }))
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked())
   const last = fetchMock.mock.calls.filter(([path]) => path === '/api/mcp').at(-1)
   expect(JSON.parse(String(last?.[1]?.body))).toEqual({ enabled: false })
 })
 
 test('a failed change leaves the switch as the backend has it and says so', async () => {
   shell(false, () => jsonResponse(500, { detail: 'MCP could not start' }))
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   fireEvent.click(await readySwitch())
   expect(await screen.findByText('Could not switch MCP: MCP could not start')).toBeInTheDocument()
-  expect(screen.getByRole('switch', { name: 'MCP' })).not.toBeChecked()
+  expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked()
 })
 
 test('without a token the switch stays off, says what to do and sends nothing', async () => {
   const fetchMock = shell(false, () => jsonResponse(200, { mcpEnabled: true }), false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   const toggle = await readySwitch()
   fireEvent.click(toggle)
   expect(await screen.findByText(NEEDS_TOKEN)).toBeInTheDocument()
-  expect(screen.getByRole('switch', { name: 'MCP' })).not.toBeChecked()
+  expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked()
   expect(fetchMock.mock.calls.some(([path]) => path === '/api/mcp')).toBe(false)
 })
 
 test('the snackbar names the menu items as they are', async () => {
   shell(false, () => jsonResponse(200, { mcpEnabled: true }), false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<AccountControlsMenu />)
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }))
   fireEvent.click(await readySwitch())
-  await screen.findByText(NEEDS_TOKEN)
-  fireEvent.click(screen.getByRole('button', { name: 'MCP token' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(NEEDS_TOKEN)
+  fireEvent.click(screen.getByRole('menuitem', { name: 'MCP token' }))
   expect(await screen.findByRole('menuitem', { name: 'Create' })).toBeInTheDocument()
 })
 
@@ -96,11 +130,11 @@ test('an expired token does not switch MCP on either', async () => {
     'GET /api/session': () => jsonResponse(200, { state: 'unlocked', mcpEnabled: false, mcpToken: true }),
     'GET /api/mcp/token': () => jsonResponse(200, { createdAt: CREATED, expiresAt: inDays(-1), lastUsedAt: null }),
   })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await screen.findByText('MCP token expired')
-  fireEvent.click(screen.getByRole('switch', { name: 'MCP' }))
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'MCP' }))
   expect(await screen.findByText(/^The MCP token has expired\. Replace it first/)).toBeInTheDocument()
-  expect(screen.getByRole('switch', { name: 'MCP' })).not.toBeChecked()
+  expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked()
   expect(fetchMock.mock.calls.some(([path]) => path === '/api/mcp')).toBe(false)
 })
 
@@ -109,29 +143,28 @@ test('switching off works without a token', async () => {
     'GET /api/session': () => jsonResponse(200, { state: 'unlocked', mcpEnabled: true, mcpToken: false }),
     'POST /api/mcp': () => jsonResponse(200, { mcpEnabled: false }),
   })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   fireEvent.click(await readySwitch())
-  await waitFor(() => expect(screen.getByRole('switch', { name: 'MCP' })).not.toBeChecked())
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked())
   expect(fetchMock.mock.calls.some(([path]) => path === '/api/mcp')).toBe(true)
   expect(screen.queryByText(NEEDS_TOKEN)).not.toBeInTheDocument()
 })
 
 test('a refusal from the backend shows its reason', async () => {
   shell(false, () => jsonResponse(409, { detail: NEEDS_TOKEN }))
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   fireEvent.click(await readySwitch())
   expect(await screen.findByText(NEEDS_TOKEN)).toBeInTheDocument()
   expect(screen.queryByText(/^Could not switch MCP/)).not.toBeInTheDocument()
-  expect(screen.getByRole('switch', { name: 'MCP' })).not.toBeChecked()
+  expect(screen.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked()
 })
 
-test('the switch is not the default color and the bar turns red only while MCP is on', async () => {
+test('the menu item is the only interactive MCP control and the bar turns red while MCP is on', async () => {
   shell(true, () => jsonResponse(200, { mcpEnabled: true }))
-  renderWithQuery(<McpToggle />)
-  const toggle = await screen.findByRole('switch', { name: 'MCP' })
+  renderWithQuery(<Controls />)
+  const toggle = await screen.findByRole('menuitemcheckbox', { name: 'MCP' })
   await waitFor(() => expect(toggle).toBeChecked())
-  expect(toggle.closest('.MuiSwitch-switchBase')).not.toHaveClass('MuiSwitch-colorDefault')
-  expect(toggle.closest('.MuiSwitch-switchBase')).toHaveClass('MuiSwitch-colorSuccess')
+  expect(toggle.querySelector('input, button')).toBeNull()
 
   const light = createTheme({ palette: { mode: 'light' } })
   const dark = createTheme({ palette: { mode: 'dark' } })
@@ -174,7 +207,7 @@ function tokenShell(
 // The first item names the action the session's mcpToken allows, so finding
 // it also waits for the session answer.
 async function openTokenMenu(first: 'Create' | 'Replace') {
-  fireEvent.click(await screen.findByRole('button', { name: 'MCP token' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'MCP token' }))
   return screen.findByRole('menuitem', { name: first })
 }
 
@@ -197,17 +230,39 @@ function postedBodies(fetchMock: ReturnType<typeof mockFetch>): unknown[] {
 
 test('without a token the menu offers Create and a disabled Remove', async () => {
   tokenShell(false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await openTokenMenu('Create')
   expect(screen.queryByRole('menuitem', { name: 'Replace' })).not.toBeInTheDocument()
   expect(screen.getByRole('menuitem', { name: 'Remove' })).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('the token submenu returns focus to the account menu and Create opens its dialog', async () => {
+  tokenShell(false)
+  renderWithQuery(<AccountControlsMenu />)
+  const trigger = screen.getByRole('button', { name: 'Account' })
+  act(() => trigger.focus())
+  fireEvent.click(trigger)
+  const token = screen.getByRole('menuitem', { name: 'MCP token' })
+  act(() => token.focus())
+  fireEvent.keyDown(token, { key: 'ArrowRight' })
+
+  const submenu = await screen.findByRole('menu', { name: 'MCP token' })
+  const create = within(submenu).getByRole('menuitem', { name: 'Create' })
+  await waitFor(() => expect(create).toHaveFocus())
+  fireEvent.keyDown(create, { key: 'Escape' })
+  expect(await screen.findByRole('menuitem', { name: 'MCP token' })).toHaveFocus()
+
+  fireEvent.click(token)
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Create' }))
+  expect(await screen.findByRole('dialog', { name: 'New MCP token' })).toBeVisible()
+  expect(screen.queryByRole('menu', { name: 'Account', hidden: true })).not.toBeInTheDocument()
 })
 
 test('Create shows the token, the URL and the link to the docs once', async () => {
   const writeText = vi.fn(async () => {})
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
   const fetchMock = tokenShell(false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   const dialog = await createToken('Create')
   expect(dialog).toHaveTextContent('shown only now')
   expect(dialog).toHaveTextContent('It expires')
@@ -240,14 +295,14 @@ test('Create shows the token, the URL and the link to the docs once', async () =
 
 test('Replace makes a new token and shows it', async () => {
   tokenShell(true, ['second-token'])
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await createToken('Replace')
   expect(screen.getByLabelText('Token')).toHaveValue('second-token')
 })
 
 test('Remove deletes the token and offers Create again', async () => {
   const fetchMock = tokenShell(true)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await openTokenMenu('Replace')
   fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
   await waitFor(() =>
@@ -265,7 +320,7 @@ test('a failed Create says so and shows no dialog', async () => {
     'GET /api/session': () => jsonResponse(200, { state: 'unlocked', mcpEnabled: false, mcpToken: false }),
     'POST /api/mcp/token': () => jsonResponse(500, { detail: 'disk full' }),
   })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   fireEvent.click(await openTokenMenu('Create'))
   const ask = await screen.findByRole('dialog', { name: 'New MCP token' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Create' }))
@@ -275,7 +330,7 @@ test('a failed Create says so and shows no dialog', async () => {
 
 test('the expiry dialog offers the lifetimes with 90 days picked and warns about no expiry', async () => {
   const fetchMock = tokenShell(false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   fireEvent.click(await openTokenMenu('Create'))
   const dialog = await screen.findByRole('dialog', { name: 'New MCP token' })
   const radios = within(dialog).getAllByRole('radio')
@@ -298,7 +353,7 @@ test('the expiry dialog offers the lifetimes with 90 days picked and warns about
 
 test('the expiry dialog sends the days picked and Cancel makes no token', async () => {
   const fetchMock = tokenShell(false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   fireEvent.click(await openTokenMenu('Create'))
   const dialog = await screen.findByRole('dialog', { name: 'New MCP token' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -311,7 +366,7 @@ test('the expiry dialog sends the days picked and Cancel makes no token', async 
 test('the menu shows when the token was made, expires and was last used', async () => {
   const lastUsed = '2026-11-09T08:30:00+00:00'
   tokenShell(true, [TOKEN], { createdAt: CREATED, expiresAt: null, lastUsedAt: lastUsed })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await openTokenMenu('Replace')
   const times = await screen.findByLabelText('MCP token times')
   expect(times).toHaveTextContent(`Created: ${new Date(CREATED).toLocaleString()}`)
@@ -321,7 +376,7 @@ test('the menu shows when the token was made, expires and was last used', async 
 
 test('the menu says Never for a token not used yet', async () => {
   tokenShell(true, [TOKEN], { createdAt: CREATED, expiresAt: null, lastUsedAt: null })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await openTokenMenu('Replace')
   const times = await screen.findByLabelText('MCP token times')
   expect(times).toHaveTextContent(`Created: ${new Date(CREATED).toLocaleString()}`)
@@ -330,43 +385,43 @@ test('the menu says Never for a token not used yet', async () => {
 
 test('a chip warns a 7 day token from 3 days before the expiry', async () => {
   tokenShell(true, [TOKEN], tokenInfo(7, 4))
-  const { unmount } = renderWithQuery(<McpToggle />)
+  const { unmount } = renderWithQuery(<Controls />)
   await openTokenMenu('Replace')
   await screen.findByLabelText('MCP token times')
   expect(screen.queryByText(/^MCP token expire/)).not.toBeInTheDocument()
   unmount()
   tokenShell(true, [TOKEN], tokenInfo(7, 2))
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   expect(await screen.findByText('MCP token expires in 2 days')).toBeInTheDocument()
 })
 
 test('a chip warns a 365 day token from 15% of its lifetime before the expiry', async () => {
   tokenShell(true, [TOKEN], tokenInfo(365, 60))
-  const { unmount } = renderWithQuery(<McpToggle />)
+  const { unmount } = renderWithQuery(<Controls />)
   await openTokenMenu('Replace')
   await screen.findByLabelText('MCP token times')
   expect(screen.queryByText(/^MCP token expire/)).not.toBeInTheDocument()
   unmount()
   tokenShell(true, [TOKEN], tokenInfo(365, 50))
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   expect(await screen.findByText('MCP token expires in 50 days')).toBeInTheDocument()
 })
 
 test('a chip says when the token has expired', async () => {
   tokenShell(true, [TOKEN], { createdAt: CREATED, expiresAt: inDays(-1), lastUsedAt: null })
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   expect(await screen.findByText('MCP token expired')).toBeInTheDocument()
 })
 
 test('no chip for a token far from its expiry, without one, or without a token', async () => {
   tokenShell(true, [TOKEN], tokenInfo(90, 80))
-  const { unmount } = renderWithQuery(<McpToggle />)
+  const { unmount } = renderWithQuery(<Controls />)
   await openTokenMenu('Replace')
   await screen.findByLabelText('MCP token times')
   expect(screen.queryByText(/^MCP token expire/)).not.toBeInTheDocument()
   unmount()
   tokenShell(false)
-  renderWithQuery(<McpToggle />)
+  renderWithQuery(<Controls />)
   await openTokenMenu('Create')
   expect(screen.queryByText(/^MCP token expire/)).not.toBeInTheDocument()
 })

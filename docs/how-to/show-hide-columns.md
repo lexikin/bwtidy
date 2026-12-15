@@ -1,11 +1,10 @@
 # Show or hide columns
 
-The column chooser shows or hides the columns of the grid and picks the
-columns for a merge. It lists the columns under their groups. The Item group
-comes first and Custom fields last. In between come the groups of the item
-types, such as Login or SSH key. The checkbox on the left of a column shows or
-hides it. A column that can be merged also has a box on the right, which
-selects it for a merge.
+The column chooser shows or hides the columns of the current view and picks
+the columns for a merge. All offers columns from the whole vault.
+Each type view offers its own fields and the common columns. The checkbox
+on the left of a column shows or hides it. The box on the right selects the
+column for a merge where possible.
 
 This page hides `login.username` and the rest of the Login group, then picks
 `fields.user password` and `fields.User password` for a merge. Those two
@@ -14,15 +13,15 @@ changes nothing in the vault.
 
 ## Show or hide a column
 
-1. On the Vault page, click Columns ① above the grid to open the column
-   chooser.
+1. In All click the Columns cog ① below the grid. Click Show all to
+   start with every column visible.
 
-    ![The column chooser open below the Columns button outlined as 1, with the Login group in view](../images/column-chooser-open.png)
+    ![The column chooser open above the outlined Columns cog with its three view switches and the Login group in view](../images/column-chooser-open.png)
 
-2. Untick `login.username` ① in the Login group. The grid hides the column
-   and the button says Columns (1 hidden) ②.
+2. Untick `login.username` ① in the Login group. The grid hides the column.
+   The tooltip of the cog ② now says Columns (1 hidden).
 
-    ![The column chooser with login.username unticked and outlined as 1 and the button reading Columns (1 hidden) outlined as 2](../images/column-chooser-hide-column.png)
+    ![The column chooser with login.username unticked and outlined as 1 and the Columns cog outlined as 2](../images/column-chooser-hide-column.png)
 
 3. The heading of the Login group ① is now half checked, as some of its
    columns are shown. Click it to hide the columns of the group still shown.
@@ -31,13 +30,16 @@ changes nothing in the vault.
 
     ![The column chooser with the half checked heading of the Login group outlined as 1](../images/column-chooser-hide-group.png)
 
-4. Click Show all ① to bring back every column you hid in the chooser.
+4. Click Show all ① to show every column in the chooser.
 
     ![The column chooser with every Login column hidden and the Show all button outlined as 1](../images/column-chooser-show-all.png)
 
 `name` is always shown and its checkbox cannot be changed. Hide empty columns
-and Hide rare field columns in the [toolbar](../reference/ui.md#toolbar) hide
-columns of their own. The count on the button and Show all leave those alone.
+in the chooser hides columns with no value in the shown rows. Hide rare
+field columns hides columns that Rare fields has taken in (see
+[Cells](../reference/ui.md#cells)). That switch turns on once N is above 0
+and stays disabled while Rare fields is off. The count on the cog and Show
+all apply to the columns controlled by the checkboxes.
 
 ## Select columns for a merge
 

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api
-from support.pages import grid, pick, search
+from support.pages import choose_account_action, grid, pick, search, select_item_type
 
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 DOTS = re.compile(r"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$")
@@ -32,8 +32,7 @@ def format_put_back(unlocked_page: Page, api: Api) -> Iterator[None]:
 
 
 def choose_format(page: Page, option: re.Pattern[str]) -> None:
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     pick(page, "Date and time format", option)
 
 
@@ -112,13 +111,13 @@ def test_the_checkbox_hides_the_tool_note_in_the_vault_grid(
     unlocked_page: Page, api: Api, format_put_back: None
 ):
     page = unlocked_page
+    select_item_type(page, "Secure notes")
     format_before = api.get("/api/settings/display")["dateFormat"]
     note_name = page.locator(".ag-cell[col-id='name']").get_by_text("bwtidy", exact=True)
     search(page, "bwtidy")
     expect(note_name).to_have_count(1)
 
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     box = page.get_by_role("checkbox", name="Hide bwtidy's own note")
     ## the box follows the query cache a moment after the click, which check() does not wait for
     box.click()
@@ -129,8 +128,7 @@ def test_the_checkbox_hides_the_tool_note_in_the_vault_grid(
     search(page, "bwtidy")
     expect(note_name).to_have_count(0)
 
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     box = page.get_by_role("checkbox", name="Hide bwtidy's own note")
     box.click()
     expect(box).not_to_be_checked()

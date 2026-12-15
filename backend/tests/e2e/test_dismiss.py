@@ -18,7 +18,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api, last_entry_id
 from support.login import EMAIL, PASSWORD, SERVER
-from support.pages import grid
+from support.pages import cell, grid, show_all_vault_columns
 
 ITEM = "Bike club"
 COLUMN = "login.username"
@@ -63,15 +63,6 @@ def change_username_elsewhere(item_id: str, username: str) -> None:
     bw_elsewhere("edit", "item", item_id, encoded, session=session)
 
 
-def cell(page: Page, item: str, column: str) -> Locator:
-    """The cell of an item's column, found through the row of its name cell."""
-    page.get_by_label("Search").fill(item)
-    name = page.locator(".ag-cell[col-id='name']").get_by_text(item, exact=True)
-    expect(name).to_have_count(1)
-    row = name.locator("xpath=ancestor::*[@row-id][1]").get_attribute("row-id")
-    return page.locator(f".ag-row[row-id='{row}'] .ag-cell[col-id='{column}']")
-
-
 def row_of(target: Locator) -> Locator:
     return target.locator("xpath=ancestor::*[contains(@class, 'ag-row')][1]")
 
@@ -83,7 +74,7 @@ def item_id(api: Api, name: str) -> str:
 
 
 @pytest.fixture
-def username_put_back(unlocked_page: Page, api: Api) -> Iterator[None]:
+def username_put_back(wide_vault_page: Page, api: Api) -> Iterator[None]:
     """The item's username as it was, put back as another device, then the session ends: the app
     would keep the username of the change elsewhere in RAM until a write, the next unlock loads
     the vault again. A failed entry a test left is dismissed, its snackbar would show in every
@@ -147,9 +138,9 @@ def fail_an_edit(page: Page, api: Api) -> Locator:
 
 
 def test_dismiss_removes_a_failed_edit_from_the_failed_tab_and_the_grid(
-    unlocked_page: Page, api: Api, username_put_back: None
+    wide_vault_page: Page, api: Api, username_put_back: None
 ):
-    page = unlocked_page
+    page = wide_vault_page
     card = fail_an_edit(page, api)
     failed_id = int((card.get_attribute("data-testid") or "").removeprefix("queue-entry-"))
 
@@ -159,6 +150,7 @@ def test_dismiss_removes_a_failed_edit_from_the_failed_tab_and_the_grid(
     assert failed_id not in [e["id"] for e in api.get("/api/queue?status=failed")]
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    show_all_vault_columns(page)
     username = cell(page, ITEM, COLUMN)
     expect(username).to_have_text(FROM_ELSEWHERE)
     expect(username).not_to_have_class(CONFLICT_CELL)
@@ -167,9 +159,9 @@ def test_dismiss_removes_a_failed_edit_from_the_failed_tab_and_the_grid(
 
 
 def test_retry_writes_a_conflicting_edit_over_the_change_elsewhere_after_a_backup(
-    unlocked_page: Page, api: Api, username_put_back: None
+    wide_vault_page: Page, api: Api, username_put_back: None
 ):
-    page = unlocked_page
+    page = wide_vault_page
     card = fail_an_edit(page, api)
     failed_id = int((card.get_attribute("data-testid") or "").removeprefix("queue-entry-"))
     since = max((row["id"] for row in api.get("/api/change-log")), default=0)
@@ -203,6 +195,7 @@ def test_retry_writes_a_conflicting_edit_over_the_change_elsewhere_after_a_backu
     expect(written.filter(has_text=backup)).to_have_count(1)
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    show_all_vault_columns(page)
     username = cell(page, ITEM, COLUMN)
     expect(username).to_have_text(FROM_THE_GRID)
     expect(username).not_to_have_class(CONFLICT_CELL)

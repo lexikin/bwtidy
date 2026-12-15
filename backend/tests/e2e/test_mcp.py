@@ -16,8 +16,17 @@ import pytest
 from playwright.sync_api import FloatRect, Locator, Page, expect
 from support.api import Api, commit_new_entries, last_entry_id, rows_by_name, secret_is
 from support.login import unlock
-from support.mcp import McpCall, create_mcp_token, mcp_caller
-from support.pages import UNLOCK_TIMEOUT, cell, grid, item_cell
+from support.mcp import McpCall, create_mcp_token, mcp_caller, open_mcp_token_menu
+from support.pages import (
+    UNLOCK_TIMEOUT,
+    cell,
+    grid,
+    item_cell,
+    open_account_menu,
+    search,
+    select_item_type,
+    show_template,
+)
 from support.queue_page import (
     APPROVE_TIMEOUT,
     approve_result,
@@ -104,21 +113,41 @@ def refused(page: Page, token: str | None) -> bool:
     return mcp_status(page, token) == (401, UNAUTHORIZED)
 
 
+def close_token_menu(page: Page) -> None:
+    page.keyboard.press("Escape")
+    account = page.get_by_role("menu", name="Account", exact=True)
+    expect(account.get_by_role("menuitem", name="MCP token", exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(account).to_be_hidden()
+
+
+def remove_token(page: Page) -> None:
+    menu = open_mcp_token_menu(page)
+    menu.get_by_role("menuitem", name="Remove", exact=True).click()
+    expect(menu).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("menu", name="Account", exact=True)).to_be_hidden()
+
+
+def expect_no_expiry_warning(page: Page) -> None:
+    account = open_account_menu(page)
+    expect(account.get_by_text(re.compile(r"^MCP token expire"))).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(account).to_be_hidden()
+
+
 def test_mcp_needs_the_token_made_in_the_web_ui(unlocked_page: Page, base_url: str, api: Api):
     page = unlocked_page
     ## another test's mcp_call made a token
     if api.get("/api/session")["mcpToken"]:
-        page.get_by_role("button", name="MCP token", exact=True).click()
-        page.get_by_role("menuitem", name="Remove", exact=True).click()
-        page.get_by_role("button", name="MCP token", exact=True).click()
-        expect(page.get_by_role("menuitem", name="Create", exact=True)).to_be_visible()
-        page.keyboard.press("Escape")
+        remove_token(page)
+        expect(open_mcp_token_menu(page).get_by_role("menuitem", name="Create")).to_be_visible()
+        close_token_menu(page)
     assert api.get("/api/session")["mcpToken"] is False
     assert refused(page, None)
     assert refused(page, "made-up-token")
 
-    page.get_by_role("button", name="MCP token", exact=True).click()
-    page.get_by_role("menuitem", name="Create", exact=True).click()
+    open_mcp_token_menu(page).get_by_role("menuitem", name="Create", exact=True).click()
     ask = page.get_by_role("dialog", name="New MCP token")
     expect(ask.get_by_role("radio", name="90 days", exact=True)).to_be_checked()
     ask.get_by_role("radio", name="No expiry", exact=True).check()
@@ -141,22 +170,22 @@ def test_mcp_needs_the_token_made_in_the_web_ui(unlocked_page: Page, base_url: s
     assert not shown, "the token stays on the page after the dialog closed"
     assert api.get("/api/session")["mcpToken"] is True
 
-    ## made just now for 7 days, so no chip warns yet, and not used yet
+    ## Made just now for 7 days, so no expiry warning yet. The token has never been used.
     info = api.get("/api/mcp/token")
     span = datetime.fromisoformat(info["expiresAt"]) - datetime.fromisoformat(info["createdAt"])
     assert (span, info["lastUsedAt"]) == (timedelta(days=7), None)
-    expect(page.get_by_text(re.compile(r"^MCP token expire"))).to_have_count(0)
+    expect_no_expiry_warning(page)
 
     assert refused(page, None)
     assert refused(page, f"{first}x")
     assert mcp_status(page, first)[0] == 200
     assert api.get("/api/mcp/token")["lastUsedAt"] is not None
-    page.get_by_role("button", name="MCP token", exact=True).click()
+    open_mcp_token_menu(page)
     times = page.get_by_label("MCP token times")
     expect(times).to_contain_text("Created: ")
     expect(times).not_to_contain_text("Expires: Never")
     expect(times).not_to_contain_text("Last used: Never")
-    page.keyboard.press("Escape")
+    close_token_menu(page)
     call = mcp_caller(base_url, first)
     assert call("list_items") == DISABLED
     enable_mcp(page)
@@ -167,16 +196,14 @@ def test_mcp_needs_the_token_made_in_the_web_ui(unlocked_page: Page, base_url: s
     assert refused(page, first)
     assert mcp_status(page, second)[0] == 200
     assert api.get("/api/mcp/token")["expiresAt"] is None
-    expect(page.get_by_text(re.compile(r"^MCP token expire"))).to_have_count(0)
-    page.get_by_role("button", name="MCP token", exact=True).click()
+    expect_no_expiry_warning(page)
+    open_mcp_token_menu(page)
     expect(page.get_by_label("MCP token times")).to_contain_text("Expires: Never")
-    page.keyboard.press("Escape")
+    close_token_menu(page)
 
-    page.get_by_role("button", name="MCP token", exact=True).click()
-    page.get_by_role("menuitem", name="Remove", exact=True).click()
-    page.get_by_role("button", name="MCP token", exact=True).click()
-    expect(page.get_by_role("menuitem", name="Create", exact=True)).to_be_visible()
-    page.keyboard.press("Escape")
+    remove_token(page)
+    expect(open_mcp_token_menu(page).get_by_role("menuitem", name="Create")).to_be_visible()
+    close_token_menu(page)
     assert refused(page, second)
     assert api.get("/api/session")["mcpToken"] is False
 
@@ -189,25 +216,28 @@ def test_the_switch_needs_a_token_and_the_app_bar_shows_it_on(unlocked_page: Pag
         grid(page)
     bar = page.get_by_role("banner")
     before = bar.evaluate("e => getComputedStyle(e).backgroundColor")
+    open_account_menu(page)
     mcp_switch(page).click()
-    expect(
-        page.get_by_text("Create an MCP token first: MCP token menu, Create.", exact=True)
-    ).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Create an MCP token first"))).to_be_visible()
     expect(mcp_switch(page)).not_to_be_checked()
     assert api.get("/api/session")["mcpEnabled"] is False
+    page.keyboard.press("Escape")
 
     create_mcp_token(page)
     enable_mcp(page)
     after = bar.evaluate("e => getComputedStyle(e).backgroundColor")
     assert after != before, "the app bar does not change while MCP is on"
+    open_account_menu(page)
     mcp_switch(page).click()
     expect(mcp_switch(page)).not_to_be_checked()
+    page.keyboard.press("Escape")
     expect(bar).to_have_css("background-color", before)
 
 
 def test_every_tool_answers_disabled_while_the_switch_is_off(
     unlocked_page: Page, mcp_call: McpCall
 ):
+    open_account_menu(unlocked_page)
     expect(mcp_switch(unlocked_page)).not_to_be_checked()
     assert mcp_call("list_items") == DISABLED
     assert mcp_call("list_folders") == DISABLED
@@ -234,6 +264,7 @@ def test_end_session_answers_and_the_page_asks_for_the_unlock(mcp_page: Page, mc
     expect(page.get_by_role("button", name="Log in", exact=True)).to_have_count(0)
     unlock(page)
     grid(page)
+    open_account_menu(page)
     expect(mcp_switch(page)).not_to_be_checked()
 
 
@@ -277,7 +308,7 @@ def test_a_proposal_shows_in_the_grid_and_cannot_be_edited_there(
     page = mcp_page
     target = item_id(mcp_call, "Timesheet")
     propose("propose_move_to_folder", item_ids=[target], folder="Home")
-    page.get_by_label("Search", exact=True).fill("Timesheet")
+    search(page, "Timesheet")
     folder = page.locator(f'{ROW}[row-id="{target}"] .ag-cell[col-id="folder"]')
     expect(folder).to_have_text("Home", timeout=POLL_TIMEOUT)
     expect(folder).to_have_class(QUEUED)
@@ -670,6 +701,8 @@ def test_a_proposed_item_with_a_generated_secret_and_a_blank_one(
         assert api.get("/api/grid")["toFill"][row["id"]] == [blank]
         page.reload()
         grid(page)
+        select_item_type(page, "Secure notes")
+        show_template(page)
         ## near its template, not full: the type and the generated key of three
         expect(cell(page, name, "template")).to_have_text("E2E two keys 2/3")
         expect(item_cell(page, row["id"], blank)).to_have_class(TO_FILL)

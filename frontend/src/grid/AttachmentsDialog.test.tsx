@@ -4,7 +4,7 @@ import type { QueueEntry } from '../api/queue.ts'
 import { jsonResponse, renderWithQuery } from '../test-utils.tsx'
 import AttachmentsDialog from './AttachmentsDialog.tsx'
 import type { GridRow } from '../api/grid.ts'
-import { gridAnswer, gridColumn, renderGrid } from './testSupport.tsx'
+import { gridAnswer, gridColumn, renderWideGrid } from './testSupport.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -132,7 +132,7 @@ test('an attachment with a rename queued shows it and takes no other', () => {
 const grid = gridAnswer(['name', gridColumn('attachments', { multi: true, readOnly: true })], [row])
 
 test('the cell menu opens the dialog and a save posts the rename to the queue', async () => {
-  const { fetchMock } = renderGrid(grid, {
+  const { fetchMock } = await renderWideGrid(grid, {
     routes: {
       'GET /api/queue?status=pending': () => jsonResponse(200, []),
       'POST /api/queue': () => jsonResponse(201, { ids: [1] }),

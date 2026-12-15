@@ -386,7 +386,7 @@ test("exit code 0 finishes the login and shows the shell", async () => {
   cli.exit(0);
 
   expect(
-    await waitForPolls(() => screen.getByRole("button", { name: "Log out" })),
+    await waitForPolls(() => screen.getByRole("button", { name: "Account menu" })),
   ).toBeInTheDocument();
   const [finish] = callsTo(fetchMock, "POST", "/api/bw-login/finish");
   expect(finish && loginHeader(finish)).toBe(LOGIN_ID);

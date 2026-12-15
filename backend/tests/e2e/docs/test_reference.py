@@ -6,7 +6,7 @@ Each menu and dialog is closed again and the ticked rows cleared, so the vault s
 
 from playwright.sync_api import Page, expect
 from support.api import Api, rows_by_name
-from support.pages import cell, pick, row, settle
+from support.pages import cell, pick, row, search, select_item_type, set_hide_empty_columns, settle
 
 from tests.support.docs_shots import shot
 
@@ -19,29 +19,29 @@ TICKED = ("Bike club", "Car insurance")
 
 def test_toolbar(unlocked_page: Page) -> None:
     page = unlocked_page
-    new_item = page.get_by_role("button", name="New item", exact=True)
-    columns = page.get_by_role("button", name="Columns", exact=True)
-    expect(columns).to_be_visible()
-    shot(page, "reference-toolbar", frame="band", around=[new_item, columns], margin=12)
+    controls = page.get_by_role("toolbar", name="Vault controls")
+    expect(controls).to_be_visible()
+    shot(page, "reference-toolbar", frame="band", around=[controls], margin=12)
 
 
 def test_cells(unlocked_page: Page) -> None:
     page = unlocked_page
+    select_item_type(page, "Logins")
     password = cell(page, LOGIN, "login.password")
     ## the login columns are far to the right, with the empty ones hidden they are in view
-    page.get_by_label("Hide empty columns").check()
-    settle(page)
-    password.scroll_into_view_if_needed()
+    set_hide_empty_columns(page)
+    header = page.locator(".ag-header-cell[col-id='login.username']")
+    uris = cell(page, LOGIN, "login.uris")
+    uris.scroll_into_view_if_needed()
     reveal = password.get_by_role("button", name="Reveal login.password")
     expect(reveal).to_be_visible()
     settle(page)
-    header = page.locator(".ag-header-cell[col-id='login.username']")
-    uris = cell(page, LOGIN, "login.uris")
     shot(page, "reference-cells", frame="box", around=[header, uris], highlight=[reveal])
 
 
 def test_cell_menu(unlocked_page: Page) -> None:
     page = unlocked_page
+    select_item_type(page, "Logins")
     password = cell(page, LOGIN, "login.password")
     settle(page)
     password.click(button="right")
@@ -54,12 +54,12 @@ def test_cell_menu(unlocked_page: Page) -> None:
 
 def test_header_menu(unlocked_page: Page) -> None:
     page = unlocked_page
-    page.get_by_label("Search").fill(FIELD_ITEM)
+    select_item_type(page, "Secure notes")
+    search(page, FIELD_ITEM)
     name = page.locator(".ag-cell[col-id='name']").get_by_text(FIELD_ITEM, exact=True)
     expect(name).to_have_count(1)
     ## the field's column is far to the right, with the empty ones hidden it is in view
-    page.get_by_label("Hide empty columns").check()
-    settle(page)
+    set_hide_empty_columns(page)
     button = page.get_by_role("button", name=f"Actions for {FIELD_COLUMN}", exact=True)
     button.click()
     menu = page.get_by_role("menu")

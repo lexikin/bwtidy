@@ -15,7 +15,15 @@ from typing import Any
 import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import COMMIT_TIMEOUT, Api, commit_new_entries, last_entry_id, rows_by_name
-from support.pages import grid, hover_tooltip, item_cell, pick, search
+from support.pages import (
+    choose_account_action,
+    grid,
+    hover_tooltip,
+    item_cell,
+    pick,
+    search,
+    show_all_vault_columns,
+)
 
 pytestmark = pytest.mark.usefixtures("file_put_back")
 
@@ -51,7 +59,7 @@ def trash(api: Api, name: str) -> None:
 
 
 @pytest.fixture
-def made(unlocked_page: Page, api: Api) -> Iterator[list[str]]:
+def made(wide_vault_page: Page, api: Api) -> Iterator[list[str]]:
     """The names of the items the test makes. The stored default comes back afterwards, which
     also drops the settings of the trashed items."""
     before = wait_generator(api)["default"]
@@ -92,8 +100,7 @@ def reveal_password(page: Page, item_id: str) -> str:
 
 
 def open_settings(page: Page) -> Locator:
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     section = page.get_by_role("region", name="Password generator")
     expect(section).to_be_visible()
     return section
@@ -105,9 +112,9 @@ def is_passphrase(value: str) -> bool:
 
 
 def test_the_default_on_the_settings_page_rules_a_new_login(
-    unlocked_page: Page, api: Api, made: list[str]
+    wide_vault_page: Page, api: Api, made: list[str]
 ):
-    page = unlocked_page
+    page = wide_vault_page
     section = open_settings(page)
     expect(section.get_by_role("radio", name="Password", exact=True)).to_be_checked()
     expect(section.get_by_role("button", name="Save")).to_be_disabled()
@@ -127,6 +134,7 @@ def test_the_default_on_the_settings_page_rules_a_new_login(
 
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    show_all_vault_columns(page)
     name = "E2E generator passphrase"
     made.append(name)
     item = create_login(page, api, name, "4 words")
@@ -135,9 +143,9 @@ def test_the_default_on_the_settings_page_rules_a_new_login(
 
 
 def test_an_items_own_setting_rules_generate_new_value(
-    unlocked_page: Page, api: Api, made: list[str]
+    wide_vault_page: Page, api: Api, made: list[str]
 ):
-    page = unlocked_page
+    page = wide_vault_page
     name = "E2E generator item"
     made.append(name)
     default = wait_generator(api)["default"]
@@ -215,6 +223,7 @@ def test_an_items_own_setting_rules_generate_new_value(
     ## back on the default: the setting of the item is gone
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    show_all_vault_columns(page)
     search(page, name)
     item_cell(page, item["id"], "login.password").click(button="right")
     page.get_by_role("menuitem", name="Generator settings for this item").click()

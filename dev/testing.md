@@ -592,7 +592,7 @@ from the fixtures in `conftest.py` and the helpers in
   `api.wait_saved()` waits until no UI edit is pending and no commit runs.
 - `mcp_call`, a tool call over streamable HTTP at `/mcp` that answers the
   tool's text: `mcp_call("list_items", folder="Work")`. It carries the token
-  of `mcp_token`, which makes a new MCP token in the unlocked page's app bar
+  of `mcp_token`, which makes a new token from the unlocked page's Account menu
   (MCP token, Create or Replace) and reads it from the dialog, so the token
   of an earlier test stops working (the gateway finds the account by the
   token). `create_mcp_token(page)` and `mcp_caller(base_url, token)` (both
@@ -634,8 +634,8 @@ The plain helpers to import, one module of `support` for each theme:
   and the dev credentials.
 - `support.pages`, the grid and dialog helpers: `grid`,
   `cell(page, item, column)` (searches for the item and answers its cell),
-  `item_cell(page, item_id, column)` (the cell by item id, the search box
-  untouched), `row(page, item_id)`, `search` (types into the search box and
+  `item_cell(page, item_id, column)` (the cell by item id, with filters
+  untouched), `row(page, item_id)`, `search` (applies a column search and
   waits for the rows), `settle` (waits for the rows after a filter or a sort),
   `type_into` (an inline edit with Enter), `editor` (any open cell editor or
   dialog), `pick(scope, combobox, option)` (picks in a MUI select),
@@ -737,7 +737,7 @@ ring (`colorMode.test.tsx`).
 - For a moment after Hide empty columns the grid's scroll area keeps the width
   of every column, so a hover that scrolls then can go past the real end and
   the grid pulls the headers back under the pointer, onto another column.
-  `show_columns_of` in `test_normalize.py` waits until it has settled.
+  `set_hide_empty_columns` in `support.pages` waits until it has settled.
 - A failure message must not show a secret: compare a revealed value as a
   bool, never with `expect`, and never assert on a dict that holds an item.
 - A UI entry that failed at a commit (`test_auto_commit.py` does that on
@@ -802,13 +802,11 @@ leaves `docs/images` as it was.
   such as `"1"` in a small badge on its top left corner. They are elements
   drawn above the page for the shot and removed right after it, also when it
   fails, so the next step and the next shot see the page as it was.
-- The shot waits until the page's animations are over (a menu or popover
+- The shot waits until the page's finite animations are over (a menu or popover
   grows in, measured sooner its box is too small), runs with animations off
   and the caret hidden, and hides every element with `data-shot-hide` (the
-  faint build commit after the title in the app bar and the Version line of
-  the About page, which change with every commit). A hidden element keeps its
-  room, but in the app bar it takes none, so the build commit's width does not
-  move the buttons after it.
+  build in the Account menu and the Version line of the About page, which
+  change with every commit). A hidden element usually keeps its room.
 - The shot also scrolls every switch back to its start. A click that
   Playwright retries (its target covered, say by a menu that is still
   closing) scrolls the target into view with a forced alignment. A switch's

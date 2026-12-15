@@ -10,13 +10,28 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import Locator, Page, Request, expect
 from support.api import Api, commit_new_entries, last_entry_id, rows_by_name
 from support.elsewhere import trashed_ids
-from support.pages import MASK, ROW, editor, hover_tooltip, item_cell, pick, row, search, settle
+from support.pages import (
+    MASK,
+    ROW,
+    column_filter,
+    editor,
+    filter_button,
+    filter_values,
+    hover_tooltip,
+    item_cell,
+    open_column_chooser,
+    row,
+    search,
+    select_item_type,
+    settle,
+    show_all_vault_columns,
+)
 
 COUNT = re.compile(r"^(\d+ of )?\d+ items$")
-## the revealed value hides after 30 s (REVEAL_MS in frontend/src/grid/cells.tsx)
+## the revealed value hides after 30 s (REVEAL_MS in frontend/src/grid/reveal.ts)
 REVEAL_SECONDS = 30
 MAX_AUTOSIZE_CHARS = 50
 
@@ -53,12 +68,41 @@ def test_name_column_is_pinned_left(unlocked_page: Page):
     expect(pinned.locator('[col-id="name"]')).to_be_visible()
 
 
+def test_the_leading_login_columns_follow_name_with_template_hidden(unlocked_page: Page, api: Api):
+    page = unlocked_page
+    select_item_type(page, "Logins")
+    available = {column["id"] for column in api.get("/api/grid")["columns"]}
+    order = ["login.username", "login.password", "login.totp", "passkeys", "login.uris"]
+    leading = [column for column in order if column in available]
+    body = page.locator(".ag-header-row-column .ag-grid-scrolling-cells .ag-header-cell[col-id]")
+    expect(header(page, "login.username")).to_be_visible()
+    actual = body.evaluate_all("headers => headers.map(header => header.getAttribute('col-id'))")
+    assert actual[: len(leading)] == leading
+    expect(header(page, "template")).to_have_count(0)
+
+    chooser = open_column_chooser(page)
+    template = chooser.get_by_role("checkbox", name="template", exact=True)
+    expect(template).not_to_be_checked()
+    template.check()
+    page.keyboard.press("Escape")
+    expect(chooser).to_be_hidden()
+    pinned = page.locator(
+        ".ag-header-row-column .ag-grid-pinned-left-cells .ag-header-cell[col-id]"
+    )
+    expect(header(page, "template")).to_be_visible()
+    pinned_ids = pinned.evaluate_all(
+        "headers => headers.map(header => header.getAttribute('col-id'))"
+    )
+    assert pinned_ids[-2:] == ["name", "template"]
+
+
 def test_group_headers_carry_the_coordinate_prefix(unlocked_page: Page):
+    show_all_vault_columns(unlocked_page)
     groups = unlocked_page.locator(".ag-header-group-cell")
     expect(groups).to_have_text(
         [
-            "Item",
             "Login (login)",
+            "Item",
             "Card (card)",
             "Identity (identity)",
             "SSH key (sshKey)",
@@ -79,6 +123,7 @@ def test_group_headers_carry_the_coordinate_prefix(unlocked_page: Page):
     ],
 )
 def test_column_headers_leave_the_prefix_out(unlocked_page: Page, column: str, label: str):
+    show_all_vault_columns(unlocked_page)
     ## a field column's header ends in the button of its menu
     text = header(unlocked_page, column).locator(".ag-header-cell-text")
     expect(text).to_have_text(re.compile(rf"^{re.escape(label)}⋮?$"))
@@ -86,6 +131,7 @@ def test_column_headers_leave_the_prefix_out(unlocked_page: Page, column: str, l
 
 def test_header_tooltip_counts_the_items_with_a_value(unlocked_page: Page, api: Api):
     page = unlocked_page
+    show_all_vault_columns(page)
     rows = api.get("/api/grid")["rows"]
     count = sum(1 for row in rows if row["cells"].get("card.number") not in (None, "", False, []))
     assert count > 1
@@ -98,6 +144,7 @@ def test_header_tooltip_counts_the_items_with_a_value(unlocked_page: Page, api: 
 
 def test_uris_and_collections_show_as_chips(unlocked_page: Page, api: Api):
     page = unlocked_page
+    show_all_vault_columns(page)
     rows = rows_by_name(api)
     search(page, "Wiki")
     uris = item_cell(page, rows["Wiki"]["id"], "login.uris").locator(".MuiChip-root")
@@ -109,6 +156,7 @@ def test_uris_and_collections_show_as_chips(unlocked_page: Page, api: Api):
 
 def test_the_three_favorites_have_a_check_mark(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "All")
     rows = rows_by_name(api)
     ## descending, so every favorite comes first
     label = header(page, "favorite").locator(".ag-header-cell-label")
@@ -131,6 +179,7 @@ def test_the_three_favorites_have_a_check_mark(unlocked_page: Page, api: Api):
 
 def test_the_count_says_how_many_items_show(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "All")
     total = len(rows_by_name(api))
     expect(count_text(page)).to_have_text(f"{total} items")
     search(page, "Dashboards")
@@ -141,6 +190,7 @@ def test_identity_and_ssh_key_items_fill_their_groups(
     unlocked_page: Page, api: Api, fixture_items: dict[str, dict[str, Any]]
 ):
     page = unlocked_page
+    show_all_vault_columns(page)
     rows = rows_by_name(api)
     identity = fixture_items["Dev Identity"]["identity"]
     search(page, "Dev Identity")
@@ -158,6 +208,7 @@ def test_identity_and_ssh_key_items_fill_their_groups(
 
 def test_search_keeps_the_rows_with_every_word(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "All")
     rows = rows_by_name(api)
     search(page, "streaming family")
     expect(item_cell(page, rows["Family streaming"]["id"], "name")).to_be_visible()
@@ -166,24 +217,37 @@ def test_search_keeps_the_rows_with_every_word(unlocked_page: Page, api: Api):
 
 def test_search_finds_words_in_notes(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "All")
     rows = rows_by_name(api)
     search(page, "living room")
+    expect(count_text(page)).to_have_text(re.compile(r"^0 of \d+ items$"))
+    page.get_by_role("button", name="Clear filters", exact=True).click()
+    search(page, "living room", "notes")
     expect(item_cell(page, rows["Media PC"]["id"], "name")).to_be_visible()
     expect(count_text(page)).to_have_text(re.compile(r"^1 of \d+ items$"))
 
 
-def test_search_never_matches_a_secret(
+def test_a_masked_column_filters_without_listing_or_searching_its_secrets(
     unlocked_page: Page, api: Api, fixture_items: dict[str, dict[str, Any]]
 ):
     page = unlocked_page
+    select_item_type(page, "Logins")
     rows = rows_by_name(api)
-    search(page, fixture_items["Payroll"]["login"]["password"])
-    expect(count_text(page)).to_have_text(re.compile(r"^0 of \d+ items$"))
-    expect(item_cell(page, rows["Payroll"]["id"], "name")).to_have_count(0)
+    search(page, "Payroll")
+    dialog = column_filter(page, "login.password")
+    password = fixture_items["Payroll"]["login"]["password"]
+    stays_hidden = password not in dialog.inner_text()
+    assert stays_hidden, "a filter option shows a secret"
+    expect(dialog.get_by_role("searchbox")).to_have_count(0)
+    expect(dialog.get_by_role("checkbox", name="(Hidden)", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    filter_values(page, "login.password", "(Hidden)")
+    expect(item_cell(page, rows["Payroll"]["id"], "name")).to_be_visible()
 
 
 def test_search_tints_only_the_matching_cells(unlocked_page: Page, api: Api):
     page = unlocked_page
+    show_all_vault_columns(page)
     item_id = rows_by_name(api)["Dashboards"]["id"]
     search(page, "dashboards")
     hit = re.compile(r"\bbw-search-hit\b")
@@ -197,55 +261,111 @@ def holds(shown: Any, value: str) -> bool:
 
 
 @pytest.mark.parametrize(
-    ("label", "option", "column", "value"),
+    ("column", "option", "value"),
     [
-        ("Type", "Card", "type", "card"),
-        ("Folder", "Work", "folder", "Work"),
-        ("Organization", "Family", "organization", "Family"),
-        ("Collection", "Youth", "collections", "Youth"),
+        ("type", "Card", "card"),
+        ("folder", "Work", "Work"),
+        ("organization", "Family", "Family"),
+        ("collections", "Youth", "Youth"),
     ],
 )
 def test_a_filter_keeps_its_rows(
-    unlocked_page: Page, api: Api, label: str, option: str, column: str, value: str
+    unlocked_page: Page, api: Api, column: str, option: str, value: str
 ):
     page = unlocked_page
+    select_item_type(page, "All")
     rows = rows_by_name(api)
     kept = [name for name, row in rows.items() if holds(row["cells"].get(column), value)]
-    pick(page, label, option)
-    settle(page)
+    filter_values(page, column, option)
     expect(count_text(page)).to_have_text(f"{len(kept)} of {len(rows)} items")
     shown = page.locator(f"{ROW} .ag-grid-pinned-left-cells .ag-cell[col-id='name']")
     expect(shown).to_have_count(len(kept))
     assert sorted(shown.all_inner_texts()) == sorted(kept)
 
 
+def test_value_choices_combine_with_another_column_and_clear_independently(
+    unlocked_page: Page, api: Api
+):
+    page = unlocked_page
+    select_item_type(page, "All")
+    rows = rows_by_name(api)
+    total = len(rows)
+    kept = sum(row["cells"]["type"] in ("login", "card") for row in rows.values())
+    filter_values(page, "type", "Login", "Card")
+    expect(count_text(page)).to_have_text(f"{kept} of {total} items")
+    search(page, "FAMILY streaming")
+    expect(count_text(page)).to_have_text(f"1 of {total} items")
+    expect(header(page, "name")).to_have_attribute("aria-sort", "ascending")
+    expect(filter_button(page, "name")).to_have_attribute("aria-pressed", "true")
+
+    dialog = column_filter(page, "type")
+    dialog.get_by_role("button", name="Clear", exact=True).click()
+    expect(count_text(page)).to_have_text(f"1 of {total} items")
+    expect(filter_button(page, "type")).to_have_attribute("aria-pressed", "false")
+    page.get_by_role("button", name="Clear filters", exact=True).click()
+    expect(count_text(page)).to_have_text(f"{total} items")
+
+
 def test_hide_empty_columns_follows_the_filter(unlocked_page: Page):
     page = unlocked_page
-    pick(page, "Type", "Card")
-    page.get_by_label("Hide empty columns").check()
+    show_all_vault_columns(page)
+    filter_values(page, "type", "Card")
+    toolbar = page.get_by_role("toolbar", name="Vault controls")
+    expect(toolbar.get_by_role("switch")).to_have_count(0)
+    chooser = open_column_chooser(page)
+    queued = chooser.get_by_role("switch", name="Show queued changes")
+    expect(queued).to_be_checked()
+    queued.uncheck()
+    expect(queued).not_to_be_checked()
+    expect(chooser.get_by_role("switch", name="Hide rare field columns")).to_be_visible()
+    chooser.get_by_role("switch", name="Hide empty columns").check()
+    expect(chooser).to_be_visible()
     expect(header(page, "card.number")).to_be_visible()
     expect(header(page, "login.username")).to_have_count(0)
-    pick(page, "Type", "All")
+    page.keyboard.press("Escape")
+    expect(chooser).to_be_hidden()
+    page.get_by_role("button", name="Clear filters", exact=True).click()
     expect(header(page, "login.username")).to_be_visible()
+
+
+def test_new_item_row_is_first_and_works_when_the_grid_is_filtered_empty(unlocked_page: Page):
+    page = unlocked_page
+    toolbar = page.get_by_role("toolbar", name="Vault controls")
+    add_row = page.get_by_role("group", name="Add a vault item")
+    new_item = add_row.get_by_role("button", name="New item", exact=True)
+    expect(new_item).to_be_visible()
+    head_box = page.locator(".ag-header").bounding_box()
+    add_box = add_row.bounding_box()
+    first_box = page.locator(ROW).first.bounding_box()
+    controls_box = toolbar.bounding_box()
+    assert head_box and add_box and first_box and controls_box
+    assert head_box["y"] + head_box["height"] <= add_box["y"] + 1
+    assert add_box["y"] + add_box["height"] <= first_box["y"] + 1
+    assert first_box["y"] + first_box["height"] < controls_box["y"]
+
+    search(page, "e2e-no-such-vault-item")
+    expect(toolbar.get_by_text(re.compile(r"^0 of \d+ items$"))).to_be_visible()
+    new_item.click()
+    expect(page.get_by_role("dialog", name="New item")).to_be_visible()
 
 
 def test_the_column_chooser_hides_and_shows_a_column(unlocked_page: Page):
     page = unlocked_page
-    page.get_by_role("button", name="Columns", exact=True).click()
-    chooser = page.get_by_role("presentation").filter(has=page.get_by_label("Find column"))
+    chooser = open_column_chooser(page)
     chooser.get_by_label("notes", exact=True).uncheck()
     expect(header(page, "notes")).to_have_count(0)
     page.keyboard.press("Escape")
-    expect(page.get_by_role("button", name="Columns (1 hidden)")).to_be_visible()
-    page.get_by_role("button", name="Columns (1 hidden)").click()
+    expect(page.get_by_role("button", name=re.compile(r"^Columns \(\d+ hidden\)$"))).to_be_visible()
+    chooser = open_column_chooser(page)
     chooser.get_by_role("button", name="Show all").click()
     expect(header(page, "notes")).to_be_visible()
+    expect(header(page, "template")).to_be_visible()
 
 
 def test_the_column_chooser_group_checkbox_hides_and_shows_a_group(unlocked_page: Page):
     page = unlocked_page
-    page.get_by_role("button", name="Columns", exact=True).click()
-    chooser = page.get_by_role("presentation").filter(has=page.get_by_label("Find column"))
+    select_item_type(page, "Logins")
+    chooser = open_column_chooser(page)
     group = chooser.get_by_role("checkbox", name="Login", exact=True)
     group.uncheck()
     expect(header(page, "login.username")).to_have_count(0)
@@ -257,6 +377,7 @@ def test_reveal_shows_the_value_and_hide_masks_it(
     unlocked_page: Page, api: Api, fixture_items: dict[str, dict[str, Any]]
 ):
     page = unlocked_page
+    select_item_type(page, "Logins")
     item_id = rows_by_name(api)["Payroll"]["id"]
     search(page, "Payroll")
     password = item_cell(page, item_id, "login.password")
@@ -272,6 +393,7 @@ def test_reveal_shows_the_value_and_hide_masks_it(
 
 def test_a_revealed_value_hides_after_30_seconds(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "Logins")
     item_id = rows_by_name(api)["Timesheet"]["id"]
     search(page, "Timesheet")
     password = item_cell(page, item_id, "login.password")
@@ -287,6 +409,7 @@ def test_a_revealed_value_hides_after_30_seconds(unlocked_page: Page, api: Api):
 ## when it scrolls out, so the row stays in the DOM, out of view
 def test_a_revealed_value_hides_when_its_row_scrolls_out(unlocked_page: Page):
     page = unlocked_page
+    select_item_type(page, "Logins")
     row = page.locator(f'{ROW}[row-index="0"]')
     item_id = attribute(row, "row-id")
     reveal = row.get_by_role("button", name=re.compile(r"^Reveal ")).first
@@ -301,6 +424,46 @@ def test_a_revealed_value_hides_when_its_row_scrolls_out(unlocked_page: Page):
     expect(secret).to_be_visible()
     masked = secret_text(secret) == MASK
     assert masked, "the value shows again after scrolling back"
+
+
+def test_the_password_column_reveals_only_while_rows_are_in_view(unlocked_page: Page, api: Api):
+    page = unlocked_page
+    select_item_type(page, "Logins")
+    rows = rows_by_name(api)
+    first_id = rows["Airline"]["id"]
+    second_id = rows["Bike club"]["id"]
+    last_id = rows["Wiki"]["id"]
+    first = item_cell(page, first_id, "login.password")
+    second = item_cell(page, second_id, "login.password")
+    last = item_cell(page, last_id, "login.password")
+    password_header = header(page, "login.password")
+    reveal = password_header.get_by_role("button", name="Reveal passwords in column", exact=True)
+    hide = password_header.get_by_role("button", name="Hide passwords in column", exact=True)
+    viewport = page.locator(".ag-grid-viewport")
+    requested: set[str] = set()
+
+    def track(request: Request) -> None:
+        match = re.search(r"/api/items/([^/]+)/secret\?column=login\.password$", request.url)
+        if match:
+            requested.add(match.group(1))
+
+    page.on("request", track)
+    reveal.click()
+    expect(hide).to_be_visible()
+    for target in (first, second):
+        expect(target.get_by_role("button", name="Hide login.password", exact=True)).to_be_visible()
+    assert last_id not in requested, "a password was requested before its row came into view"
+
+    first.click()
+    viewport.evaluate("element => { element.scrollTop = element.scrollHeight }")
+    expect(first).not_to_be_in_viewport()
+    expect(first.get_by_role("img", name="Hidden")).to_have_count(1)
+    expect(last.get_by_role("button", name="Hide login.password", exact=True)).to_be_visible()
+    assert last_id in requested, "the newly visible password was not requested"
+
+    hide.click()
+    expect(reveal).to_be_visible()
+    expect(last.get_by_role("img", name="Hidden")).to_be_visible()
 
 
 def char_width(page: Page) -> float:
@@ -334,6 +497,7 @@ def test_a_double_click_on_a_column_edge_fits_the_content(unlocked_page: Page):
 
 def test_a_fitted_column_is_at_most_about_50_characters_wide(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "All")
     ## a note longer than 50 characters, alone in the grid so its row is rendered
     long_note = "Proton recovery phrase"
     assert len(rows_by_name(api)[long_note]["cells"]["notes"]) > MAX_AUTOSIZE_CHARS
@@ -347,6 +511,7 @@ def test_a_fitted_column_is_at_most_about_50_characters_wide(unlocked_page: Page
 
 def test_dragging_a_column_edge_goes_past_the_cap(unlocked_page: Page):
     page = unlocked_page
+    select_item_type(page, "All")
     handle = header(page, "notes").locator(".ag-header-cell-resize").bounding_box()
     assert handle is not None
     x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
@@ -360,6 +525,7 @@ def test_dragging_a_column_edge_goes_past_the_cap(unlocked_page: Page):
 
 def test_a_second_field_waits_for_the_first(unlocked_page: Page, api: Api):
     page = unlocked_page
+    show_all_vault_columns(page)
     item_id = rows_by_name(api)["Ansible vault"]["id"]
     search(page, "Ansible vault")
     waiting = item_cell(page, item_id, "fields.WPA key#2")
@@ -371,6 +537,7 @@ def test_a_second_field_waits_for_the_first(unlocked_page: Page, api: Api):
 
 def test_both_fields_of_a_name_are_editable(unlocked_page: Page, api: Api):
     page = unlocked_page
+    show_all_vault_columns(page)
     item_id = rows_by_name(api)["Home router"]["id"]
     search(page, "Home router")
     for column in ("fields.WPA key", "fields.WPA key#2"):
@@ -386,10 +553,11 @@ def test_ticked_items_move_to_the_trash_with_one_confirmation(
 ):
     """vault_put_back restores both items at the end."""
     page = unlocked_page
+    select_item_type(page, "All")
     rows = rows_by_name(api)
     ids = [rows[name]["id"] for name in ("Car insurance", "Customer CRM")]
     ## a click on a cell selects nothing
-    item_cell(page, ids[0], "login.username").click()
+    item_cell(page, ids[0], "name").click()
     expect(page.get_by_text("selected", exact=False)).to_have_count(0)
     for item_id in ids:
         row(page, item_id).get_by_role("checkbox").check()
@@ -412,6 +580,7 @@ def test_ticked_items_move_to_the_trash_with_one_confirmation(
 def test_the_selection_bar_sits_below_the_grid_and_the_rows_stay_put(unlocked_page: Page, api: Api):
     """Ticking a row must not move it, so the same click unticks it."""
     page = unlocked_page
+    select_item_type(page, "All")
     item_id = rows_by_name(api)["Car insurance"]["id"]
     checkbox = row(page, item_id).get_by_role("checkbox")
     before = checkbox.bounding_box()
@@ -456,22 +625,27 @@ def test_rare_fields_show_as_json_and_hide_their_columns(
     unlocked_page: Page, api: Api, fixture_items: dict[str, dict[str, Any]], display_put_back: None
 ):
     page = unlocked_page
+    show_all_vault_columns(page)
     rows = rows_by_name(api)
     ## Server sudo alone has the fields infra (text) and sudo (hidden)
     users = [row for row in rows.values() if "fields.infra" in row["cells"]]
     assert [row["id"] for row in users] == [rows["Server sudo"]["id"]]
     item_id = rows["Server sudo"]["id"]
+    chooser = open_column_chooser(page)
     switch = page.get_by_role("switch", name="Hide rare field columns")
     expect(header(page, "rareFields")).to_contain_text("Rare fields (off)")
     expect(switch).to_be_disabled()
     expect(header(page, "fields.infra")).to_be_visible()
+    page.keyboard.press("Escape")
 
     set_rare_fields_max(page, 2)
     expect(header(page, "rareFields")).to_contain_text("Rare fields ≤ 2")
     assert api.get("/api/settings/display")["rareFieldsMax"] == 2
+    open_column_chooser(page)
     expect(switch).to_be_checked()
     expect(header(page, "fields.infra")).to_have_count(0)
     expect(header(page, "fields.sudo")).to_have_count(0)
+    page.keyboard.press("Escape")
     search(page, "Server sudo")
     rare = item_cell(page, item_id, "rareFields")
     expect(rare).to_contain_text('"infra": "host-a, host-b"')
@@ -485,12 +659,16 @@ def test_rare_fields_show_as_json_and_hide_their_columns(
     rare.get_by_role("button", name="Hide fields.sudo").click()
     expect(rare.get_by_role("button", name="Reveal fields.sudo")).to_be_visible()
 
+    open_column_chooser(page)
     switch.uncheck()
+    expect(chooser).to_be_visible()
     expect(header(page, "fields.infra")).to_be_visible()
     expect(header(page, "fields.sudo")).to_be_visible()
+    page.keyboard.press("Escape")
 
     set_rare_fields_max(page, 0)
     expect(header(page, "rareFields")).to_contain_text("Rare fields (off)")
+    open_column_chooser(page)
     expect(switch).to_be_disabled()
     expect(rare).to_have_text("")
     assert api.get("/api/settings/display")["rareFieldsMax"] == 0

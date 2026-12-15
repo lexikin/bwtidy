@@ -1,68 +1,17 @@
-import {
-  Button,
-  Chip,
-  FormControl,
-  FormControlLabel,
-  InputLabel,
-  MenuItem,
-  Select,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from '@mui/material'
-import ColumnChooser from './ColumnChooser.tsx'
-import { NO_PASSWORD_MANAGER } from '../shared/noPasswordManager.ts'
+import { Button, Chip, Stack, SvgIcon, Tab, Tabs, Typography } from '@mui/material'
 import type { GridColumn } from '../api/grid.ts'
-import { FORMAT_FILTER_LABELS, FORMAT_OFF, FORMAT_PARTIAL, NEAR_PREFIX } from './matches.ts'
-import { TYPE_LABELS } from '../shared/templateRules.ts'
-import { type FilterOptions, type Filters, NONE } from './filters.ts'
+import ColumnChooser from './ColumnChooser.tsx'
+import { TYPE_ICONS } from './nameSuffix.tsx'
+import { VAULT_VIEWS, type VaultView } from './views.ts'
 
-interface FilterSelectProps {
-  label: string
-  value: string
-  options: string[]
-  noneLabel: string
-  optionLabel?: (value: string) => string
-  onChange: (value: string) => void
-}
-
-function FilterSelect({ label, value, options, noneLabel, optionLabel, onChange }: FilterSelectProps) {
-  const id = `grid-filter-${label.toLowerCase()}`
-  return (
-    <FormControl size="small" sx={{ minWidth: 150 }}>
-      <InputLabel id={`${id}-label`} shrink>
-        {label}
-      </InputLabel>
-      <Select
-        labelId={`${id}-label`}
-        id={id}
-        label={label}
-        value={value}
-        notched
-        displayEmpty
-        inputProps={NO_PASSWORD_MANAGER}
-        renderValue={(selected) =>
-          selected === '' ? 'All' : selected === NONE ? noneLabel : (optionLabel?.(selected) ?? selected)
-        }
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <MenuItem value="">All</MenuItem>
-        {options.map((option) => (
-          <MenuItem key={option} value={option}>
-            {optionLabel?.(option) ?? option}
-          </MenuItem>
-        ))}
-        {noneLabel && <MenuItem value={NONE}>{noneLabel}</MenuItem>}
-      </Select>
-    </FormControl>
-  )
-}
+const ALL_ICON = 'M3 4h18v2H3zm0 4h18v2H3zm0 4h18v2H3zm0 4h18v2H3z'
 
 export interface ToolbarProps {
-  filters: Filters
-  options: FilterOptions
-  onFilters: (filters: Filters) => void
+  view: VaultView
+  onViewChange: (view: VaultView) => void
+  viewId: string
+  hasColumnFilters: boolean
+  onClearColumnFilters: () => void
   hideEmpty: boolean
   onHideEmpty: (hideEmpty: boolean) => void
   hideRare: boolean
@@ -79,12 +28,6 @@ export interface ToolbarProps {
   onMergeSelected: () => void
   shown: number
   total: number
-  templateFilter: string
-  templateNames: string[]
-  onTemplateFilter: (value: string) => void
-  formatFilter: string
-  onFormatFilter: (value: string) => void
-  onNewItem: () => void
   toFillCount: number
   toFillOnly: boolean
   onToFillOnly: (toFillOnly: boolean) => void
@@ -93,20 +36,70 @@ export interface ToolbarProps {
   onOwnGeneratorOnly: (ownGeneratorOnly: boolean) => void
 }
 
-function templateFilterLabel(value: string): string {
-  return value.startsWith(NEAR_PREFIX) ? `Near misses of ${value.slice(NEAR_PREFIX.length)}` : value
-}
-
 export default function GridToolbar(props: ToolbarProps) {
-  const { filters, options, onFilters } = props
-  const set = (key: keyof Filters) => (value: string) => onFilters({ ...filters, [key]: value })
   return (
-    <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 1.5, p: 1.5 }}>
-      <Button variant="outlined" onClick={props.onNewItem}>
-        New item
-      </Button>
+    <Stack
+      role="toolbar"
+      aria-label="Vault controls"
+      direction="row"
+      useFlexGap
+      sx={{
+        flexShrink: 0,
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: 1,
+        px: 1.5,
+        py: 0.5,
+        borderTop: 1,
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+      }}
+    >
+      <ColumnChooser
+        columns={props.columns}
+        hidden={props.hidden}
+        onChange={props.onHidden}
+        selected={props.selected}
+        onSelected={props.onSelected}
+        onMergeSelected={props.onMergeSelected}
+        hideEmpty={props.hideEmpty}
+        onHideEmpty={props.onHideEmpty}
+        hideRare={props.hideRare}
+        onHideRare={props.onHideRare}
+        rareOff={props.rareOff}
+        showQueued={props.showQueued}
+        onShowQueued={props.onShowQueued}
+      />
+      <Tabs
+        aria-label="Item type"
+        value={props.view}
+        onChange={(_, view: VaultView) => props.onViewChange(view)}
+        variant="scrollable"
+        scrollButtons="auto"
+        allowScrollButtonsMobile
+        sx={{
+          minWidth: 0,
+          minHeight: 36,
+          '& .MuiTabs-indicator': { top: 0, bottom: 'auto' },
+          '& .MuiTab-root': { minWidth: 0, minHeight: 36, px: 1.25, py: 0.5, textTransform: 'none' },
+          '& .MuiTab-root.Mui-selected': { bgcolor: 'action.selected', color: 'text.primary' },
+        }}
+      >
+        {VAULT_VIEWS.map(({ id, label }) => (
+          <Tab
+            key={id}
+            id={`${props.viewId}-${id}`}
+            aria-controls={`${props.viewId}-panel`}
+            value={id}
+            label={label}
+            iconPosition="start"
+            icon={<SvgIcon sx={{ fontSize: 16 }}><path d={id === 'all' ? ALL_ICON : TYPE_ICONS[id]} /></SvgIcon>}
+          />
+        ))}
+      </Tabs>
       {props.toFillCount > 0 && (
         <Chip
+          size="small"
           label={`To fill in (${props.toFillCount})`}
           color="warning"
           variant={props.toFillOnly ? 'filled' : 'outlined'}
@@ -117,6 +110,7 @@ export default function GridToolbar(props: ToolbarProps) {
       )}
       {props.ownGeneratorCount > 0 && (
         <Chip
+          size="small"
           label={`Own generator settings (${props.ownGeneratorCount})`}
           color="primary"
           variant={props.ownGeneratorOnly ? 'filled' : 'outlined'}
@@ -125,76 +119,8 @@ export default function GridToolbar(props: ToolbarProps) {
           onDelete={props.ownGeneratorOnly ? () => props.onOwnGeneratorOnly(false) : undefined}
         />
       )}
-      <TextField
-        size="small"
-        label="Search"
-        type="search"
-        value={filters.text}
-        onChange={(event) => set('text')(event.target.value)}
-        sx={{ minWidth: 220 }}
-        slotProps={{ htmlInput: NO_PASSWORD_MANAGER }}
-      />
-      <FilterSelect
-        label="Type"
-        value={filters.type}
-        options={options.type}
-        noneLabel=""
-        optionLabel={(value) => TYPE_LABELS[value] ?? value}
-        onChange={set('type')}
-      />
-      <FilterSelect label="Folder" value={filters.folder} options={options.folder} noneLabel="No folder" onChange={set('folder')} />
-      <FilterSelect
-        label="Organization"
-        value={filters.organization}
-        options={options.organization}
-        noneLabel="Personal"
-        onChange={set('organization')}
-      />
-      <FilterSelect
-        label="Collection"
-        value={filters.collection}
-        options={options.collection}
-        noneLabel="No collection"
-        onChange={set('collection')}
-      />
-      <FilterSelect
-        label="Template"
-        value={props.templateFilter}
-        options={props.templateNames.flatMap((name) => [name, `${NEAR_PREFIX}${name}`])}
-        noneLabel="No template"
-        optionLabel={templateFilterLabel}
-        onChange={props.onTemplateFilter}
-      />
-      <FilterSelect
-        label="Format"
-        value={props.formatFilter}
-        options={[FORMAT_OFF, FORMAT_PARTIAL]}
-        noneLabel=""
-        optionLabel={(value) => FORMAT_FILTER_LABELS[value] ?? value}
-        onChange={props.onFormatFilter}
-      />
-      <FormControlLabel
-        control={<Switch checked={props.hideEmpty} onChange={(event) => props.onHideEmpty(event.target.checked)} />}
-        label="Hide empty columns"
-      />
-      <FormControlLabel
-        disabled={props.rareOff}
-        control={<Switch checked={props.hideRare} onChange={(event) => props.onHideRare(event.target.checked)} />}
-        label="Hide rare field columns"
-      />
-      <FormControlLabel
-        control={<Switch checked={props.showQueued} onChange={(event) => props.onShowQueued(event.target.checked)} />}
-        label="Show queued changes"
-      />
-      <ColumnChooser
-        columns={props.columns}
-        hidden={props.hidden}
-        onChange={props.onHidden}
-        selected={props.selected}
-        onSelected={props.onSelected}
-        onMergeSelected={props.onMergeSelected}
-      />
-      <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto' }}>
+      {props.hasColumnFilters && <Button size="small" onClick={props.onClearColumnFilters}>Clear filters</Button>}
+      <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', whiteSpace: 'nowrap' }}>
         {props.shown === props.total ? `${props.total} items` : `${props.shown} of ${props.total} items`}
       </Typography>
     </Stack>

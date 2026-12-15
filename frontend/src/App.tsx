@@ -11,6 +11,8 @@ import BackupReencryptionAlert from './backups/BackupReencryptionAlert.tsx'
 import PreviousPasswordPrompt from './backups/PreviousPasswordPrompt.tsx'
 import ChangeLogPage from './changelog/ChangeLogPage.tsx'
 import GridPage from './grid/GridPage.tsx'
+import { itemView, type VaultSearchTarget, type VaultView } from './grid/views.ts'
+import type { GridRow } from './api/grid.ts'
 import AutoCommitProvider from './commit/AutoCommitProvider.tsx'
 import QueuePage from './queue/QueuePage.tsx'
 import { type Account, type AccountState, useAccount } from './api/account.ts'
@@ -51,14 +53,37 @@ function useLockedHandler() {
 function Shell({ account }: { account: Account | null }) {
   const session = useSession()
   const [page, setPage] = useState<Page>('grid')
+  const [vaultView, setVaultView] = useState<VaultView>('login')
+  const [searchTarget, setSearchTarget] = useState<VaultSearchTarget | null>(null)
+
+  function findVaultItem(row: GridRow) {
+    setVaultView(itemView(row))
+    setSearchTarget({ itemId: row.id })
+    setPage('grid')
+  }
+
+  function openPage(next: Page) {
+    setSearchTarget(null)
+    setPage(next)
+  }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-      <AppBar account={account} page={page} onPageChange={setPage} />
+      <AppBar account={account} page={page} onPageChange={openPage} onFindItem={findVaultItem} />
       <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
         <BackupReencryptionAlert result={session.data?.backupReencryption} />
         <PreviousPasswordPrompt ask={session.data?.askPreviousPassword === true} />
-        {page === 'grid' && <GridPage />}
+        {page === 'grid' && (
+          <GridPage
+            view={vaultView}
+            onViewChange={(view) => {
+              setVaultView(view)
+              setSearchTarget(null)
+            }}
+            searchTarget={searchTarget}
+            onSearchTargetReached={(target) => setSearchTarget((current) => current === target ? null : current)}
+          />
+        )}
         {page === 'types' && <TypesPage onStatistics={() => setPage('statistics')} />}
         {page === 'queue' && <QueuePage />}
         {page === 'changeLog' && <ChangeLogPage />}

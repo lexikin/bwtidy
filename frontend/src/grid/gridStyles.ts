@@ -22,6 +22,8 @@ export function gridCellStyles(theme: Theme) {
     // An outline, so it shows beside the tints of queued, failed and searched cells.
     [`& .${TO_FILL_CELL_CLASS}`]: { outline: '2px solid rgba(237, 108, 2, 0.8)', outlineOffset: '-2px' },
     '& .ag-tooltip': { whiteSpace: 'pre-line' },
+    '& .ag-header-cell-text:has(.bw-column-header)': { flex: 1, minWidth: 0 },
+    '& .ag-full-width-row:focus-visible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: -2 },
     ...conflictStyles,
     ...formatMarkStyles(theme),
     ...ownGeneratorMarkStyles(theme),

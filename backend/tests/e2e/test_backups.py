@@ -33,7 +33,7 @@ def edit_and_save(page: Page, api: Api, name: str, value: str) -> str:
 
 
 @pytest.fixture
-def usernames_put_back(unlocked_page: Page, api: Api) -> Iterator[None]:
+def usernames_put_back(wide_vault_page: Page, api: Api) -> Iterator[None]:
     """The usernames of ITEMS as they were, written again through the scripts' route."""
     before = {name: rows_by_name(api)[name]["cells"]["login.username"] for name in ITEMS}
     yield
@@ -71,9 +71,9 @@ def change_row(page: Page, item: str) -> Locator:
 
 
 def test_backups_are_rows_that_download_and_delete(
-    unlocked_page: Page, api: Api, usernames_put_back: None
+    wide_vault_page: Page, api: Api, usernames_put_back: None
 ):
-    page = unlocked_page
+    page = wide_vault_page
     first_backup = edit_and_save(page, api, "Hardware store", "hardware-e2e")
     second_backup = edit_and_save(page, api, "Train tickets", "train-e2e")
     assert first_backup != second_backup, "the two writes share one backup"

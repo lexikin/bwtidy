@@ -1,4 +1,4 @@
-import { decomposeColor, getOverlayAlpha, recomposeColor, type SxProps, type Theme } from '@mui/material/styles'
+import { decomposeColor, getOverlayAlpha, recomposeColor, type Theme } from '@mui/material/styles'
 
 // How much of the error color the app bar takes on while MCP is on.
 const ON_MIX = 0.2
@@ -32,10 +32,4 @@ export function mcpBarSx(theme: Theme, on: boolean): { backgroundColor?: string;
     // the dark mode overlay would paint over the mixed color
     backgroundImage: 'none',
   }
-}
-
-// A white thumb on a green track: on in both color modes, on the blue bar and on the dark one.
-export const MCP_SWITCH_SX: SxProps<Theme> = {
-  '& .MuiSwitch-switchBase.Mui-checked': { color: 'common.white' },
-  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: 'success.light', opacity: 1 },
 }

@@ -10,10 +10,6 @@ export const TO_FILL_CELL_CLASS = 'bw-to-fill-cell'
 
 export const TO_FILL_TOOLTIP = 'Fill this in: double click to set it'
 
-export function toFillCount(toFill: ToFill): number {
-  return Object.values(toFill).reduce((count, columns) => count + columns.length, 0)
-}
-
 export function isToFill(toFill: ToFill, itemId: string, columnId: string): boolean {
   return toFill[itemId]?.includes(columnId) ?? false
 }

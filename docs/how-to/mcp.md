@@ -15,7 +15,7 @@ You can paste that field in place of `URL/mcp`.
 
 ## Make a token
 
-1. Log in to bwtidy and click MCP token in the app bar, then Create.
+1. Log in to bwtidy. Open the Account menu and pick MCP token. Click Create.
 2. Pick how long the token lives and click Create. It lives 90 days unless
    you pick 7, 30 or 365 days or No expiry. A token without an expiry works
    until you remove it.
@@ -71,14 +71,14 @@ request to `URL/mcp`.
 
 ## Switch MCP on
 
-Click the MCP switch in the app bar. It turns green and the app bar takes on
-a red tint while MCP is on. Every login starts with MCP off, so switch it on
-again after each login. The switch turns on only while you have a token that
-has not expired. Otherwise it says why.
+Open the Account menu and turn on MCP. The app bar takes on a red tint
+while MCP is on. Every login starts with MCP off, so switch it on again
+after each login. The switch turns on only while you have a token that has
+not expired. Otherwise it says why.
 
 ## Look after the token
 
-The MCP token menu in the app bar shows when the token was made, when it
+The MCP token menu under Account shows when the token was made, when it
 expires and when it was last used (to the minute). It also holds the two
 actions for the token:
 
@@ -87,8 +87,9 @@ actions for the token:
   client with the new one.
 - Remove deletes the token, so no client gets in with it any longer.
 
-A chip in the app bar warns when 3 days or 15% of the token's lifetime are
-left, whichever comes first. Replace the token then and update your client.
+A warning beside MCP token appears when 3 days or 15% of the token's
+lifetime are left, whichever comes first. Replace the token then and update
+your client.
 
 ## Behind a reverse proxy
 
@@ -157,6 +158,6 @@ Each answer has its own fix.
   is missing from `BWTIDY_MCP_HOSTS`. Add it as in
   [Behind a reverse proxy](#behind-a-reverse-proxy).
 - When every tool call answers that bwtidy MCP is disabled, switch MCP on in
-  the app bar. The tools answer only while your session runs, so log in
+  the Account menu. The tools answer only while your session runs, so log in
   again if it has ended (see
   [The session](../explanation/login.md#the-session)).

@@ -23,7 +23,7 @@ from support.elsewhere import active_ids, last_change_id, put_back
 from support.fixture import load_fixture_items, secrets_of
 from support.login import enter_account, log_in, seed_consent
 from support.mcp import McpCall, create_mcp_token, mcp_caller
-from support.pages import TIMEOUT, grid
+from support.pages import TIMEOUT, grid, show_all_vault_columns
 
 HERE = Path(__file__).resolve().parent
 URL_VAR = "BWTIDY_E2E_URL"
@@ -140,6 +140,13 @@ def unlocked_page(page: Page) -> Page:
     log_in(page)
     grid(page)
     return page
+
+
+@pytest.fixture
+def wide_vault_page(unlocked_page: Page) -> Page:
+    """The unlocked Vault grid with its optional type-specific columns shown."""
+    show_all_vault_columns(unlocked_page)
+    return unlocked_page
 
 
 @pytest.fixture

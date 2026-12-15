@@ -12,7 +12,7 @@ import {
 } from './editing.ts'
 import { BOOLEAN_FIELD_NOTE } from './dialogs/BooleanFieldDialog.tsx'
 import { TEXT_FIELD_WARNING } from './dialogs/SecretDialog.tsx'
-import { gridAnswer, gridColumn, renderGrid, type Routes } from './testSupport.tsx'
+import { gridAnswer, gridColumn, renderGrid, renderWideGrid, type Routes, toggleColumn } from './testSupport.tsx'
 import type { GridColumn, GridData, GridRow } from '../api/grid.ts'
 
 afterEach(() => {
@@ -112,7 +112,7 @@ async function openMenu(itemId: string, columnId: string) {
 }
 
 test('editing a text cell queues setLeaf with the row revisionDate and reloads the queue, not the grid', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   await editText('item-1', 'login.username', 'user.name')
@@ -135,7 +135,7 @@ test('editing a text cell queues setLeaf with the row revisionDate and reloads t
 })
 
 test('a 409 names the items that changed elsewhere and reloads the grid', async () => {
-  const { fetchMock } = renderGrid(grid, {
+  const { fetchMock } = await renderWideGrid(grid, {
     routes: routes(() =>
       jsonResponse(409, {
         detail: 'Changed elsewhere',
@@ -154,7 +154,7 @@ test('a 409 names the items that changed elsewhere and reloads the grid', async 
 })
 
 test('a 422 shows the detail', async () => {
-  renderGrid(grid, { routes: routes(() => jsonResponse(422, { detail: 'A secret value cannot move into notes.' })) })
+  await renderWideGrid(grid, { routes: routes(() => jsonResponse(422, { detail: 'A secret value cannot move into notes.' })) })
   await screen.findByText('Code forge')
 
   await editText('item-1', 'login.username', 'user.name')
@@ -163,7 +163,7 @@ test('a 422 shows the detail', async () => {
 })
 
 test('a 422 for a single operation leaves out which operation it was', async () => {
-  renderGrid(grid, { routes: routes(() => jsonResponse(422, { detail: 'Operation 1 (setLeaf): fill fields.WPA key first' })) })
+  await renderWideGrid(grid, { routes: routes(() => jsonResponse(422, { detail: 'Operation 1 (setLeaf): fill fields.WPA key first' })) })
   await screen.findByText('Code forge')
 
   await editText('item-1', 'login.username', 'user.name')
@@ -172,7 +172,7 @@ test('a 422 for a single operation leaves out which operation it was', async () 
 })
 
 test('remove value posts removeLeaf', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   const menu = await openMenu('item-1', 'login.username')
@@ -185,7 +185,7 @@ test('remove value posts removeLeaf', async () => {
 })
 
 test('a read-only cell offers no edit or remove', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   const menu = await openMenu('item-1', 'revisionDate')
@@ -201,7 +201,7 @@ function menuLines(menu: HTMLElement): string[] {
 }
 
 test('the cell menu groups the cell entries under Cell and the row entries under Row', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   const menu = await openMenu('item-1', 'login.username')
@@ -219,7 +219,7 @@ test('the cell menu groups the cell entries under Cell and the row entries under
 })
 
 test('a cell without cell entries shows the Row group only', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   const menu = await openMenu('item-1', 'revisionDate')
@@ -230,6 +230,7 @@ test('a cell without cell entries shows the Row group only', async () => {
 test('a right click on the template column opens the Row group only', async () => {
   renderGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
+  await toggleColumn('template')
 
   const menu = await openMenu('item-1', 'template')
 
@@ -242,7 +243,7 @@ test.each([
   ['the ContextMenu key', { key: 'ContextMenu' }],
   ['Shift+F10', { key: 'F10', shiftKey: true }],
 ])('%s opens the same menu as a right click, also on the template column', async (_, key) => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   fireEvent.keyDown(cell('item-1', 'login.username'), key)
@@ -340,7 +341,7 @@ test('ticked rows move to the trash with one confirmation and one entry each', a
 })
 
 test('Clear empties the selection and a click on a cell selects nothing', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   fireEvent.click(cell('item-1', 'login.username'))
@@ -365,7 +366,7 @@ test('the tool note row has no checkbox', async () => {
 })
 
 test('the secret edit dialog never prefills the value', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   fireEvent.doubleClick(cell('item-1', 'login.password'))
@@ -392,7 +393,7 @@ test('the secret edit dialog never prefills the value', async () => {
 })
 
 test('a new value in a secret field column becomes a hidden field', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   // Code forge is a login without the BIOS Password field.
@@ -425,12 +426,12 @@ describe('the secret dialog of an item whose field of that name is text', () => 
     ],
   }
 
-  function renderTextFields() {
-    return renderGrid(withTextFields, { routes: routes() }).fetchMock
+  async function renderTextFields() {
+    return (await renderWideGrid(withTextFields, { routes: routes() })).fetchMock
   }
 
   test.each(['item-3', 'item-4'])('%s warns and sends no field type', async (itemId) => {
-    const fetchMock = renderTextFields()
+    const fetchMock = await renderTextFields()
     await screen.findByText('Code forge')
 
     fireEvent.doubleClick(cell(itemId, 'fields.BIOS Password'))
@@ -448,7 +449,7 @@ describe('the secret dialog of an item whose field of that name is text', () => 
   })
 
   test('a new field still says it is a secret and is sent as hidden', async () => {
-    const fetchMock = renderTextFields()
+    const fetchMock = await renderTextFields()
     await screen.findByText('Code forge')
 
     fireEvent.doubleClick(cell('item-1', 'fields.BIOS Password'))
@@ -482,7 +483,7 @@ describe('the secret dialog of an item whose field of that name is text', () => 
       diffError: null,
       result: null,
     }
-    const { fetchMock } = renderGrid(withTextFields, {
+    const { fetchMock } = await renderWideGrid(withTextFields, {
       routes: routes(ok, { 'GET /api/queue?status=pending': () => jsonResponse(200, [addField]) }),
     })
     await waitFor(() => expect(cell('item-1', 'fields.BIOS Password')).toHaveClass('bw-queued-cell'))
@@ -517,7 +518,7 @@ describe('the secret dialog of an item whose field of that name is text', () => 
         },
       ],
     }
-    const { fetchMock } = renderGrid(withBoolean, { routes: routes() })
+    const { fetchMock } = await renderWideGrid(withBoolean, { routes: routes() })
     await screen.findByText('Code forge')
 
     fireEvent.doubleClick(cell('item-5', 'fields.BIOS Password'))
@@ -550,7 +551,7 @@ describe('the secret dialog of an item whose field of that name is text', () => 
         },
       ],
     }
-    const { fetchMock } = renderGrid(withLinked, { routes: routes() })
+    const { fetchMock } = await renderWideGrid(withLinked, { routes: routes() })
     await screen.findByText('Code forge')
 
     fireEvent.doubleClick(cell('item-6', 'fields.BIOS Password'))
@@ -560,7 +561,7 @@ describe('the secret dialog of an item whose field of that name is text', () => 
   })
 
   test('a hidden field with a value keeps its own text', async () => {
-    renderTextFields()
+    await renderTextFields()
     await screen.findByText('Code forge')
 
     fireEvent.doubleClick(cell('item-2', 'fields.BIOS Password'))
@@ -571,7 +572,7 @@ describe('the secret dialog of an item whose field of that name is text', () => 
 })
 
 test('the uri list editor posts the whole list', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   fireEvent.doubleClick(cell('item-1', 'login.uris'))
@@ -746,7 +747,7 @@ describe('an edit of what other clients change without a new revisionDate sends 
 
 test('a dialog closes at once and the next edit does not wait for the first', async () => {
   // The queue never answers here, nothing may wait for it.
-  const { fetchMock } = renderGrid(grid, { routes: routes(() => new Promise<Response>(() => {}) as unknown as Response) })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes(() => new Promise<Response>(() => {}) as unknown as Response) })
   await screen.findByText('Code forge')
 
   fireEvent.doubleClick(cell('item-1', 'folder'))
@@ -1130,7 +1131,7 @@ test('a waiting cell is grey, explains itself and opens no editor', async () => 
       { id: 'item-2', revisionDate: '2026-10-01T10:00:00Z', cells: { name: 'Cabin', type: 'note', 'fields.WPA key': 'x' } },
     ],
   }
-  const { fetchMock } = renderGrid(wifi, { routes: { 'POST /api/queue': ok } })
+  const { fetchMock } = await renderWideGrid(wifi, { routes: { 'POST /api/queue': ok } })
   await screen.findByText('Home')
 
   expect(cell('item-1', 'fields.WPA key#2')).toHaveClass('bw-unavailable-cell')
@@ -1202,7 +1203,7 @@ test.each([
   ['item-1', 'login.password'],
   ['item-2', 'fields.BIOS Password'],
 ])('Generate new value on %s %s asks first and queues a generateLeaf', async (itemId, column) => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   fireEvent.click(within(await openMenu(itemId, column)).getByRole('menuitem', { name: GENERATE }))
@@ -1217,7 +1218,7 @@ test.each([
 })
 
 test('Cancel in the Generate dialog queues nothing', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   fireEvent.click(within(await openMenu('item-1', 'login.password')).getByRole('menuitem', { name: GENERATE }))
@@ -1229,7 +1230,7 @@ test('Cancel in the Generate dialog queues nothing', async () => {
 })
 
 test('Generator settings for this item opens the dialog of the item', async () => {
-  renderGrid(grid, {
+  await renderWideGrid(grid, {
     routes: {
       'GET /api/queue?status=pending': () => jsonResponse(200, []),
       'GET /api/generator': () =>
@@ -1259,7 +1260,7 @@ test('Generator settings for this item opens the dialog of the item', async () =
 })
 
 test('the generator entries are on no other cell', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   for (const [itemId, column] of [

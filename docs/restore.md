@@ -341,7 +341,8 @@ the web vault. Its files are in the subdirectory of `item-attachments`
 named for that id. Restore the original file name before uploading a file.
 
 Then log bwtidy in to the restored account. If the account changed, first use
-Log out in bwtidy with "Also log out of Bitwarden" checked.
+Open Account in bwtidy and pick Log out. Tick "Also log out of Bitwarden"
+and confirm.
 
 ### A run that stops during an import
 

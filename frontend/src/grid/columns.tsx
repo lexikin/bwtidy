@@ -14,6 +14,7 @@ import {
   LargeTextEditorModule,
   LocaleModule,
   ModuleRegistry,
+  PinnedRowModule,
   RenderApiModule,
   ScrollApiModule,
   TextEditorModule,
@@ -25,7 +26,7 @@ import {
 } from 'ag-grid-community'
 import { type CellMarks, FAILED_CELL_CLASS } from './cellMarks.ts'
 import { ChipsCell, MaskedCell, NameCell, RareFieldsCell, type RareFieldsCellParams, SecretCell } from './cells.tsx'
-import { FieldHeader } from './ColumnHeader.tsx'
+import { ColumnHeader } from './ColumnHeader.tsx'
 import { CONFLICT_CELL_CLASS } from '../shared/conflicts.ts'
 import {
   editBlocker,
@@ -43,7 +44,7 @@ import { GROUP_ORDER, isFieldColumn } from '../shared/coordinates.ts'
 import { FormatCellEditor, type FormatEditorParams } from './FormatEditor.tsx'
 import { type CellValue, FOLDER_COLUMN, type GridColumn, NAME_COLUMN, TEMPLATE_COLUMN } from '../api/grid.ts'
 import { SUFFIX_CLASS } from './nameSuffix.tsx'
-import { RARE_FIELDS_COLUMN, rareEntries, rareFieldsHeader, rareMatchesSearch, rareText } from './rareFields.ts'
+import { RARE_FIELDS_COLUMN, rareEntries, rareFieldsHeader, rareText } from './rareFields.ts'
 import { QUEUED_CELL_CLASS, queuedCell, queuedTooltip, shownValue, type ShownRow } from './queued.ts'
 import { TO_FILL_CELL_CLASS, TO_FILL_TOOLTIP } from './toFill.ts'
 import type { Template, TemplateMatches } from '../api/templates.ts'
@@ -52,7 +53,7 @@ import { matchLabel, matchOrder, matchTooltip } from './matches.ts'
 import { formatValue, isMasked } from '../shared/values.ts'
 import { columnTooltip, groupHeaderLabel, shortColumnLabel } from './labels.ts'
 import { compareValues } from './columnValues.ts'
-import { cellMatchesSearch } from './filters.ts'
+import { PASSWORD_COLUMN, TOTP_COLUMN } from './useSecretColumnReveal.ts'
 
 ModuleRegistry.registerModules([
   ClientSideRowModelModule,
@@ -60,6 +61,7 @@ ModuleRegistry.registerModules([
   RowStyleModule,
   // The checkbox column, for moving several items to the trash.
   RowSelectionModule,
+  PinnedRowModule,
   // A double click on a column edge fits the column to its content.
   ColumnAutoSizeModule,
   TooltipModule,
@@ -80,6 +82,9 @@ ModuleRegistry.registerModules([
 ])
 
 type Col = ColDef<ShownRow, CellValue>
+
+const LEADING_LOGIN_COLUMNS = ['login.username', PASSWORD_COLUMN, TOTP_COLUMN, 'passkeys', 'login.uris']
+const GRID_GROUPS = ['login', ...GROUP_ORDER.filter((group) => group !== 'login')] as const
 
 const NO_COUNTS: ReadonlyMap<string, number> = new Map()
 
@@ -131,7 +136,7 @@ export function columnDef(
       [FAILED_CELL_CLASS]: ({ data }) => data !== undefined && marks.isFailedCell(data.id, column.id),
       [TO_FILL_CELL_CLASS]: ({ data }) => data !== undefined && marks.isToFillCell(data.id, column.id),
       // The vault value, like the search filter, not a queued one.
-      [SEARCH_HIT_CLASS]: ({ data }) => data !== undefined && cellMatchesSearch(data.cells[column.id], marks.searchWords()),
+      [SEARCH_HIT_CLASS]: ({ data }) => data !== undefined && marks.searchHit(data, column.id),
       [UNAVAILABLE_CELL]: ({ data }) => data !== undefined && unavailableReason(column, data) !== null,
       [PLAIN_IN_SECRET_CLASS]: ({ data }) => data !== undefined && plainInSecretColumn(column, data),
       [OWN_GENERATOR_CLASS]: ({ data }) => data !== undefined && hasOwnGeneratorMark(column, data),
@@ -198,8 +203,12 @@ export function columnDef(
     def.initialWidth = 240
   }
   // The folder column's menu has Manage folders.
-  if ((isFieldColumn(column.id) || column.id === FOLDER_COLUMN) && !queuedOnly) {
-    def.headerComponentParams = { innerHeaderComponent: FieldHeader }
+  def.headerComponentParams = {
+    innerHeaderComponent: ColumnHeader,
+    innerHeaderComponentParams: {
+      hasActions: !queuedOnly && (isFieldColumn(column.id) || column.id === FOLDER_COLUMN),
+      filterable: !queuedOnly,
+    },
   }
   if (column.id === NAME_COLUMN) {
     def.pinned = 'left'
@@ -225,15 +234,20 @@ export function templateColumnDef(
   templates: readonly Template[],
   hide: boolean,
   isSecretColumn: (column: string) => boolean,
+  marks: CellMarks,
 ): ColDef<ShownRow, string> {
   return {
     colId: TEMPLATE_COLUMN,
     headerName: 'template',
+    headerComponentParams: { innerHeaderComponent: ColumnHeader, innerHeaderComponentParams: { filterable: true } },
     hide,
     headerTooltip: 'The matching template, or the closest one with how many of its type and coordinates the item has',
     pinned: 'left',
     lockPinned: true,
     initialWidth: 180,
+    cellClassRules: {
+      [SEARCH_HIT_CLASS]: ({ data }) => data !== undefined && marks.searchHit(data, TEMPLATE_COLUMN),
+    },
     tooltip: ({ data }) => {
       const type = data?.cells.type
       return data
@@ -261,7 +275,10 @@ export function rareFieldsColumnDef(
     colId: RARE_FIELDS_COLUMN,
     headerName: rareFieldsHeader(max),
     headerTooltip: 'The custom fields and built-in slots at most N items use, as JSON. Set N in this menu.',
-    headerComponentParams: { innerHeaderComponent: FieldHeader },
+    headerComponentParams: {
+      innerHeaderComponent: ColumnHeader,
+      innerHeaderComponentParams: { hasActions: true, filterable: max > 0 },
+    },
     initialWidth: 360,
     valueGetter: ({ data }) => text(data),
     comparator: (a, b) => (a ?? '').localeCompare(b ?? '', undefined, { sensitivity: 'base', numeric: true }),
@@ -269,7 +286,7 @@ export function rareFieldsColumnDef(
     cellRenderer: RareFieldsCell,
     cellRendererParams: params,
     cellClassRules: {
-      [SEARCH_HIT_CLASS]: ({ data }) => data !== undefined && rareMatchesSearch(rareEntries(data, rareColumns), marks.searchWords()),
+      [SEARCH_HIT_CLASS]: ({ data }) => data !== undefined && marks.searchHit(data, RARE_FIELDS_COLUMN),
     },
   }
 }
@@ -288,10 +305,12 @@ export function buildColumnDefs(
     ? [columnDef(name, false, marks, false, counts)]
     : []
   defs.push(templateColumn)
-  for (const group of GROUP_ORDER) {
-    const children = columns
-      .filter((column) => column.group === group && column.id !== NAME_COLUMN)
-      .map((column) => columnDef(column, isHidden(column.id), marks, queuedOnly.has(column.id), counts))
+  const byId = new Map(columns.map((column) => [column.id, column]))
+  const login = LEADING_LOGIN_COLUMNS.map((id) => byId.get(id)).filter((column) => column !== undefined)
+  for (const group of GRID_GROUPS) {
+    const rest = columns.filter((column) => column.group === group && column.id !== NAME_COLUMN && !LEADING_LOGIN_COLUMNS.includes(column.id))
+    const grouped = group === 'login' ? [...login, ...rest] : rest
+    const children = grouped.map((column) => columnDef(column, isHidden(column.id), marks, queuedOnly.has(column.id), counts))
     if (children.length > 0) {
       defs.push({ groupId: group, headerName: groupHeaderLabel(group), children })
     }

@@ -4,7 +4,7 @@ import type { QueueEntry } from '../api/queue.ts'
 import { jsonResponse, renderWithQuery } from '../test-utils.tsx'
 import FoldersDialog from './FoldersDialog.tsx'
 import type { VaultFolder } from '../api/grid.ts'
-import { gridAnswer, renderGrid } from './testSupport.tsx'
+import { gridAnswer, renderGrid, renderWideGrid } from './testSupport.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -129,7 +129,7 @@ test('the folder column header menu opens Manage folders and queues its action',
 })
 
 test('a field column keeps its own menu', async () => {
-  renderGrid(grid, { routes: { 'GET /api/near-duplicates': () => jsonResponse(200, []) } })
+  await renderWideGrid(grid, { routes: { 'GET /api/near-duplicates': () => jsonResponse(200, []) } })
   await screen.findByText('Code forge')
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for fields.User' }))
   const menu = await screen.findByRole('menu')

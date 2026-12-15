@@ -293,5 +293,5 @@ docker compose -f compose.yaml -f compose.vault-only.yaml logs vault-gate
   When a worker exits before it answers, the gateway's log also holds the
   last line the worker wrote. Neither log holds a value of your vault.
 
-The About page (More actions, About bwtidy) shows the version and the commit
+The About page (Account, About bwtidy) shows the version and the commit
 the running image was built from.

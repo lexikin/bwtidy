@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import Page, expect
 from support.api import COMMIT_TIMEOUT, Api, commit_new_entries, last_entry_id, rows_by_name
-from support.pages import grid, hover_tooltip, item_cell, pick, row, search
+from support.pages import grid, hover_tooltip, item_cell, pick, row, search, show_all_vault_columns
 from support.vault_items import NAME, new_item_dialog, save_templates, trash, wait_templates_saved
 
 pytestmark = pytest.mark.usefixtures("file_put_back")
@@ -34,13 +34,14 @@ TOOLTIP = "Fill this in: double click to set it"
 
 
 @pytest.fixture
-def with_template(unlocked_page: Page, api: Api) -> Iterator[Page]:
+def with_template(wide_vault_page: Page, api: Api) -> Iterator[Page]:
     """The grid with TEMPLATE stored beside the stored ones, which are put back afterwards."""
     before = wait_templates_saved(api)["templates"]
     save_templates(api, [*before, TEMPLATE])
-    unlocked_page.reload()
-    grid(unlocked_page)
-    yield unlocked_page
+    wide_vault_page.reload()
+    grid(wide_vault_page)
+    show_all_vault_columns(wide_vault_page)
+    yield wide_vault_page
     save_templates(api, before)
 
 
@@ -112,13 +113,16 @@ def test_a_new_item_is_listed_until_its_cell_is_filled(with_template: Page, api:
         if before == 0:
             ## the filter went with the chip, so the other items show again
             expect(page.get_by_text(re.compile(r"^\d+ of \d+ items$"))).to_have_count(0)
+        else:
+            chip_named(page).click()
+        search(page, name)
         expect(item_cell(page, item["id"], SECRET)).not_to_have_class(MARKED)
     finally:
         trash(api, name)
 
 
-def test_a_raw_login_with_a_blank_password_is_listed(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_a_raw_login_with_a_blank_password_is_listed(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     name = "E2E blank password"
     before = listed_count(api)
     dialog = new_item_dialog(page)
@@ -141,8 +145,8 @@ def test_a_raw_login_with_a_blank_password_is_listed(unlocked_page: Page, api: A
         trash(api, name)
 
 
-def test_mark_and_unmark_an_empty_secret_cell(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_mark_and_unmark_an_empty_secret_cell(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     before = listed_count(api)
     rows = api.get("/api/grid")["rows"]
     target_row = next(

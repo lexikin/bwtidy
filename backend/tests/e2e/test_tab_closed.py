@@ -81,9 +81,9 @@ def worker_gone(api: Api) -> bool:
 
 
 def test_a_closed_tab_ends_the_session_and_the_worker_exits_while_bw_serve_hangs(
-    unlocked_page: Page, api: Api, context: BrowserContext
+    wide_vault_page: Page, api: Api, context: BrowserContext
 ):
-    page = unlocked_page
+    page = wide_vault_page
     before = api.get("/api/queue/auto-commit")
     settings = {"afterSeconds": before["afterSeconds"], "maxEntries": before["maxEntries"]}
     api.put("/api/queue/auto-commit", {**settings, "afterSeconds": NEVER})

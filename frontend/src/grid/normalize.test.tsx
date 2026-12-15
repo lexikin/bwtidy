@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { jsonResponse, type mockFetch } from '../test-utils.tsx'
 import type { GridData } from '../api/grid.ts'
-import { gridAnswer, gridColumn, renderGrid, type Routes } from './testSupport.tsx'
+import { gridAnswer, gridColumn, renderGrid, renderWideGrid, type Routes } from './testSupport.tsx'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -102,7 +102,7 @@ async function choose(within_: HTMLElement, label: string, option: string) {
 }
 
 test('rename posts renameField with every item that has the field and its revisionDate', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   await headerAction('fields.Password', 'Rename field…')
@@ -129,7 +129,7 @@ test('rename posts renameField with every item that has the field and its revisi
 })
 
 test('the header buttons do not sort the column', async () => {
-  renderGrid(grid, { routes: routes() })
+  await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
   const label = () => header('fields.User').querySelector('.ag-cell-label-container')!
 
@@ -145,7 +145,7 @@ test('the header buttons do not sort the column', async () => {
 })
 
 test('a rename onto an existing field name becomes a merge', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   await headerAction('fields.User', 'Rename field…')
@@ -169,7 +169,7 @@ test('a merge conflict opens a choice per item and sends again with the resoluti
       }),
     ok,
   ]
-  const { fetchMock } = renderGrid(grid, { routes: routes(() => answers.shift()!()) })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes(() => answers.shift()!()) })
   await screen.findByText('Code forge')
 
   await headerAction('fields.User', 'Merge into…')
@@ -219,7 +219,7 @@ test('columns selected in the chooser merge, and secret choices stay masked unti
   })
   await screen.findByText('Code forge')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Columns' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Select fields.Password for merge' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select login.password for merge' }))
   fireEvent.click(screen.getByRole('button', { name: 'Merge selected columns' }))
@@ -251,7 +251,7 @@ test('columns selected in the chooser merge, and secret choices stay masked unti
 })
 
 test('near-duplicate columns get a marker naming the others and merge in one click', async () => {
-  const { fetchMock } = renderGrid(grid, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
 
   const marker = await within(header('fields.User')).findByRole('button', { name: 'Near duplicate of fields.user' })
@@ -272,7 +272,7 @@ test('near-duplicate columns get a marker naming the others and merge in one cli
 })
 
 test('the grid works without near-duplicate hints when they cannot load', async () => {
-  renderGrid(grid, { routes: routes(ok, { 'GET /api/near-duplicates': () => jsonResponse(500, { detail: 'boom' }) }) })
+  await renderWideGrid(grid, { routes: routes(ok, { 'GET /api/near-duplicates': () => jsonResponse(500, { detail: 'boom' }) }) })
   await screen.findByText('Code forge')
 
   expect(await screen.findByRole('button', { name: 'Actions for fields.User' })).toBeInTheDocument()
@@ -414,7 +414,7 @@ test('two values mapped into one target column block the merge', async () => {
 })
 
 test('a rename the server finds to be a merge names the items', async () => {
-  renderGrid(grid, {
+  await renderWideGrid(grid, {
     routes: routes(() =>
       jsonResponse(409, {
         detail: 'Some items need a choice',
@@ -449,7 +449,7 @@ const withToolNote: GridData = {
 }
 
 test('the normalize dialogs leave the tool note out', async () => {
-  const { fetchMock } = renderGrid(withToolNote, { routes: routes() })
+  const { fetchMock } = await renderWideGrid(withToolNote, { routes: routes() })
   await screen.findByText('Code forge notes')
 
   await headerAction('fields.Password', 'Rename field…')

@@ -14,9 +14,20 @@ UNLOCK_TIMEOUT = 120_000
 TIMEOUT = 30_000
 
 
+def open_account_menu(page: Page) -> Locator:
+    page.get_by_role("button", name="Account menu", exact=True).click()
+    return page.get_by_role("menu", name="Account", exact=True)
+
+
+def choose_account_action(page: Page, name: str | re.Pattern[str]) -> None:
+    open_account_menu(page).get_by_role("menuitem", name=name, exact=True).click()
+
+
 def grid(page: Page) -> None:
-    """Wait until the grid shows rows."""
-    expect(page.locator(".ag-row").first).to_be_visible(timeout=UNLOCK_TIMEOUT)
+    """Wait until Vault loads, even if the current type has no items."""
+    expect(page.get_by_role("tablist", name="Item type", exact=True)).to_be_visible(
+        timeout=UNLOCK_TIMEOUT
+    )
 
 
 def shown_tooltip(page: Page) -> Locator:
@@ -80,9 +91,9 @@ def hover_tooltip(page: Page, target: Locator) -> Locator:
 def cell(page: Page, item: str, column: str) -> Locator:
     """The cell of an item's column, found through the row of its name cell.
 
-    Fills the search box with the item's name, so the row is the only one or one of few.
+    Filters the name column, so the row is the only one or one of few.
     """
-    page.get_by_label("Search").fill(item)
+    search(page, item)
     name = page.locator(".ag-cell[col-id='name']").get_by_text(item, exact=True)
     expect(name).to_have_count(1)
     row = name.locator("xpath=ancestor::*[@row-id][1]").get_attribute("row-id")
@@ -122,9 +133,8 @@ def add_new_field(editor: Locator, name: str, field_type: str = "Text") -> int:
     return number
 
 
-## AG Grid fades a row out after a change of the rows, and a row shown again can be in the
-## DOM twice for a moment
-ROW = ".ag-row:not(.ag-opacity-zero)"
+## Count item rows. A fading row can still be in the DOM, and the add row is pinned.
+ROW = ".ag-row:not(.ag-opacity-zero, .ag-full-width-row)"
 ## how long AG Grid's row animation keeps a leaving row (about 300 ms seen)
 ROW_ANIMATION = 400
 ## what a masked secret cell shows (MASK in frontend/src/shared/values.ts)
@@ -145,18 +155,99 @@ def settle(page: Page) -> None:
     )
 
 
+def select_item_type(page: Page, name: str) -> None:
+    tabs = page.get_by_role("tablist", name="Item type", exact=True)
+    tab = tabs.get_by_role("tab", name=name, exact=True)
+    tab.click()
+    expect(tab).to_have_attribute("aria-selected", "true")
+    settle(page)
+
+
+def open_column_chooser(page: Page) -> Locator:
+    toolbar = page.get_by_role("toolbar", name="Vault controls")
+    toolbar.get_by_role("button", name=re.compile(r"^Columns\b")).click()
+    return page.get_by_role("dialog", name="Columns", exact=True)
+
+
+def show_all_vault_columns(page: Page) -> None:
+    """Opt into the wide grid for a workflow that uses fields across item types."""
+    select_item_type(page, "All")
+    chooser = open_column_chooser(page)
+    template = chooser.get_by_role("checkbox", name="template", exact=True)
+    template_shown = template.is_checked()
+    show_all = chooser.get_by_role("button", name="Show all", exact=True)
+    if show_all.is_enabled():
+        show_all.click()
+    template.set_checked(template_shown)
+    page.keyboard.press("Escape")
+    expect(chooser).to_be_hidden()
+
+
+def show_template(page: Page) -> None:
+    chooser = open_column_chooser(page)
+    chooser.get_by_role("checkbox", name="template", exact=True).check()
+    page.keyboard.press("Escape")
+    expect(chooser).to_be_hidden()
+
+
+def set_hide_empty_columns(page: Page, enabled: bool = True) -> None:
+    chooser = open_column_chooser(page)
+    chooser.get_by_role("switch", name="Hide empty columns").set_checked(enabled)
+    page.keyboard.press("Escape")
+    expect(chooser).to_be_hidden()
+    ## The grid's scroll area can keep the old width for a moment after the change.
+    page.wait_for_function(
+        """() => {
+            const area = document.querySelector('.ag-grid-viewport')
+            const bar = document.querySelector('.ag-body-horizontal-scroll-viewport')
+            return area && bar && area.scrollWidth <= bar.scrollWidth
+        }"""
+    )
+    settle(page)
+
+
 def row(page: Page, item_id: str) -> Locator:
     return page.locator(f'{ROW}[row-id="{item_id}"]')
 
 
 def item_cell(page: Page, item_id: str, column: str) -> Locator:
-    """The grid cell of an item by its id in a column, without touching the search box."""
+    """The grid cell of an item by its id in a column, leaving filters untouched."""
     return row(page, item_id).locator(f'.ag-cell[col-id="{column}"]')
 
 
-def search(page: Page, text: str) -> None:
-    """Type into the grid's search box, so only the rows with the words are rendered."""
-    page.get_by_label("Search", exact=True).fill(text)
+def filter_button(page: Page, column: str) -> Locator:
+    """The filter button, also when two columns have the same heading."""
+    header = page.locator(f'.ag-header-cell[col-id="{column}"]')
+    return header.get_by_role("button", name=re.compile(r"^Filter by "))
+
+
+def column_filter(page: Page, column: str) -> Locator:
+    filter_button(page, column).click()
+    return page.get_by_role("dialog", name=re.compile(r"^Filter by "))
+
+
+def filter_values(page: Page, column: str, *values: str) -> None:
+    """Keep the rows with any of the chosen values."""
+    dialog = column_filter(page, column)
+    dialog.get_by_role("checkbox", name="Select all", exact=True).uncheck()
+    for value in values:
+        dialog.get_by_role("checkbox", name=value, exact=True).check()
+    dialog.get_by_role("button", name="Apply", exact=True).click()
+    settle(page)
+
+
+def filter_format(page: Page, column: str, option: str) -> None:
+    dialog = column_filter(page, column)
+    pick(dialog, "Format", option)
+    dialog.get_by_role("button", name="Apply", exact=True).click()
+    settle(page)
+
+
+def search(page: Page, text: str, column: str = "name") -> None:
+    """Keep the rows whose saved value in the column contains the search words."""
+    dialog = column_filter(page, column)
+    dialog.get_by_role("searchbox", name="Search", exact=True).fill(text)
+    dialog.get_by_role("button", name="Apply", exact=True).click()
     settle(page)
 
 

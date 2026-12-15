@@ -15,21 +15,20 @@ import {
   Link,
   Menu,
   MenuItem,
+  Portal,
   Radio,
   RadioGroup,
   Snackbar,
   Stack,
-  Switch,
   TextField,
   Typography,
 } from '@mui/material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { type ReactElement, type ReactNode, useId, useState } from 'react'
 import { ApiError } from '../api/api.ts'
 import { useFormatTime } from '../shared/DateFormat.tsx'
 import { NO_PASSWORD_MANAGER } from '../shared/noPasswordManager.ts'
 import { copyFeedback, useCopy } from '../shared/useCopy.ts'
-import { MCP_SWITCH_SX } from './mcpStyle.ts'
 import {
   createMcpToken,
   type McpTokenInfo,
@@ -164,9 +163,11 @@ function ExpiryDialog({
 
 // Create (or Replace) and Remove for the MCP bearer token. A new token is
 // shown once in a dialog and forgotten when the dialog closes.
-function McpTokenMenu({ exists, info }: { exists: boolean; info: ReturnType<typeof useMcpTokenInfo> }) {
+function useMcpTokenControls(exists: boolean, info: ReturnType<typeof useMcpTokenInfo>, closeAccountMenu?: () => void) {
   const queryClient = useQueryClient()
   const titleId = useId()
+  const menuId = useId()
+  const warningId = useId()
   const formatTime = useFormatTime()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [asking, setAsking] = useState(false)
@@ -209,33 +210,68 @@ function McpTokenMenu({ exists, info }: { exists: boolean; info: ReturnType<type
     }
   }
 
-  return (
+  const tokenItem = (
+    <MenuItem
+      aria-label="MCP token"
+      aria-describedby={warning ? warningId : undefined}
+      aria-haspopup="menu"
+      aria-expanded={anchor !== null}
+      aria-controls={anchor === null ? undefined : menuId}
+      disabled={busy}
+      onClick={(event) => openMenu(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowRight' && !busy) {
+          event.preventDefault()
+          openMenu(event.currentTarget)
+        }
+      }}
+      sx={{ gap: 1, justifyContent: 'space-between' }}
+    >
+      MCP token
+      {warning !== null && <Chip id={warningId} label={warning} color="warning" size="small" />}
+      <Box component="span" aria-hidden sx={{ color: 'text.secondary', ml: 'auto' }}>‹</Box>
+    </MenuItem>
+  )
+
+  const tokenOverlays = (
     <>
-      {warning !== null && <Chip label={warning} color="warning" size="small" sx={{ mr: 1 }} />}
-      <Button color="inherit" sx={{ mr: 2 }} disabled={busy} onClick={(event) => openMenu(event.currentTarget)}>
-        MCP token
-      </Button>
-      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
-        {shown && <TokenLifetime info={shown} />}
-        {shown && <Divider />}
-        <MenuItem
-          onClick={() => {
-            setAnchor(null)
-            setAsking(true)
+      {anchor !== null && (
+        <Menu
+          anchorEl={anchor}
+          open
+          onClose={() => setAnchor(null)}
+          anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          slotProps={{ list: { id: menuId, 'aria-label': 'MCP token' } }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault()
+              setAnchor(null)
+            }
           }}
         >
-          {exists ? 'Replace' : 'Create'}
-        </MenuItem>
-        <MenuItem
-          disabled={!exists}
-          onClick={() => {
-            setAnchor(null)
-            remove.mutate()
-          }}
-        >
-          Remove
-        </MenuItem>
-      </Menu>
+          {shown && <TokenLifetime info={shown} />}
+          {shown && <Divider />}
+          <MenuItem
+            onClick={() => {
+              setAnchor(null)
+              closeAccountMenu?.()
+              setAsking(true)
+            }}
+          >
+            {exists ? 'Replace' : 'Create'}
+          </MenuItem>
+          <MenuItem
+            disabled={!exists}
+            onClick={() => {
+              setAnchor(null)
+              remove.mutate()
+            }}
+          >
+            Remove
+          </MenuItem>
+        </Menu>
+      )}
       <ExpiryDialog
         open={asking}
         replaces={exists}
@@ -278,14 +314,17 @@ function McpTokenMenu({ exists, info }: { exists: boolean; info: ReturnType<type
           <Button onClick={() => setCreated(null)}>Close</Button>
         </DialogActions>
       </Dialog>
-      <Snackbar
-        open={failed !== null}
-        autoHideDuration={6000}
-        onClose={() => (failed === 'create' ? create.reset() : remove.reset())}
-        message={`Could not ${failed ?? ''} the MCP token: ${(create.error ?? remove.error)?.message ?? ''}`}
-      />
+      <Portal>
+        <Snackbar
+          open={failed !== null}
+          autoHideDuration={6000}
+          onClose={() => (failed === 'create' ? create.reset() : remove.reset())}
+          message={`Could not ${failed ?? ''} the MCP token: ${(create.error ?? remove.error)?.message ?? ''}`}
+        />
+      </Portal>
     </>
   )
+  return { tokenItem, tokenOverlays }
 }
 
 // Why MCP cannot be switched on now, or null when it can: no token, or one that has expired.
@@ -302,11 +341,16 @@ function tokenProblem(exists: boolean, info: McpTokenInfo | undefined): string |
 // The backend turns MCP off after every login, so the session answer is the
 // only source of the switch's state. Switching on needs a token that has not
 // expired, switching off always works.
-export default function McpToggle() {
+export function useMcpAccountControls(closeAccountMenu?: () => void): {
+  toggleItem: ReactElement
+  tokenItem: ReactElement
+  overlays: ReactNode
+} {
   const queryClient = useQueryClient()
   const session = useSession()
   const exists = session.data?.mcpToken ?? false
   const info = useMcpTokenInfo(exists)
+  const { tokenItem, tokenOverlays } = useMcpTokenControls(exists, info, closeAccountMenu)
   const [problem, setProblem] = useState<string | null>(null)
   const mutation = useMutation({
     mutationFn: setMcpEnabled,
@@ -327,51 +371,69 @@ export default function McpToggle() {
     }
   }
 
-  return (
-    <>
-      <FormControlLabel
-        sx={{ mr: 1 }}
-        control={
-          <Switch
-            color="success"
-            sx={MCP_SWITCH_SX}
-            checked={enabled}
-            disabled={mutation.isPending || session.data === undefined}
-            onChange={(event) => change(event.target.checked)}
-          />
-        }
-        label="MCP"
-      />
-      <McpTokenMenu exists={exists} info={info} />
-      <Snackbar
-        open={shownProblem !== null}
-        autoHideDuration={6000}
-        onClose={(_, reason) => {
-          if (reason !== 'clickaway') {
-            setProblem(null)
-            mutation.reset()
-          }
+  const toggleItem = (
+    <MenuItem
+      role="menuitemcheckbox"
+      aria-checked={enabled}
+      disabled={mutation.isPending || session.data === undefined}
+      onClick={() => change(!enabled)}
+      sx={{ gap: 1, justifyContent: 'space-between' }}
+    >
+      MCP
+      <Box
+        component="span"
+        aria-hidden="true"
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: enabled ? 'flex-end' : 'flex-start',
+          width: 30,
+          height: 16,
+          px: 0.375,
+          borderRadius: 2,
+          bgcolor: enabled ? 'success.dark' : 'action.disabledBackground',
         }}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Alert
-          severity="warning"
-          variant="filled"
-          sx={{ maxWidth: 640 }}
-          onClose={() => {
-            setProblem(null)
-            mutation.reset()
+        <Box component="span" sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: enabled ? 'common.white' : 'text.secondary' }} />
+      </Box>
+    </MenuItem>
+  )
+
+  const overlays = (
+    <>
+      {tokenOverlays}
+      <Portal>
+        <Snackbar
+          open={shownProblem !== null}
+          autoHideDuration={6000}
+          onClose={(_, reason) => {
+            if (reason !== 'clickaway') {
+              setProblem(null)
+              mutation.reset()
+            }
           }}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         >
-          {shownProblem}
-        </Alert>
-      </Snackbar>
-      <Snackbar
-        open={mutation.isError && !refused}
-        autoHideDuration={6000}
-        onClose={() => mutation.reset()}
-        message={`Could not switch MCP: ${mutation.error?.message ?? ''}`}
-      />
+          <Alert
+            severity="warning"
+            variant="filled"
+            sx={{ maxWidth: 640 }}
+            onClose={() => {
+              setProblem(null)
+              mutation.reset()
+            }}
+          >
+            {shownProblem}
+          </Alert>
+        </Snackbar>
+        <Snackbar
+          open={mutation.isError && !refused}
+          autoHideDuration={6000}
+          onClose={() => mutation.reset()}
+          message={`Could not switch MCP: ${mutation.error?.message ?? ''}`}
+        />
+      </Portal>
     </>
   )
+  return { toggleItem, tokenItem, overlays }
 }

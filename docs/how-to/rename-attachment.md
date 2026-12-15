@@ -10,8 +10,9 @@ to ca-readme.txt. You rename an attachment of any other item the same way.
 
 ## Rename the file
 
-1. Right click the attachments cell of Internal CA. Pick Rename attachments
-   in the Cell part of the menu.
+1. Find Internal CA with Search vault and pick its result. Right click its
+   attachments cell and pick Rename attachments in the Cell part of the
+   menu.
 
     ![The cell menu of the attachments cell of Internal CA with Rename attachments outlined](../images/rename-attachment-menu.png)
 

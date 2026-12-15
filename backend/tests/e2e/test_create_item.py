@@ -21,7 +21,7 @@ from support.api import (
     rows_by_name,
     secret_is,
 )
-from support.pages import MASK, grid, item_cell, pick, row, search
+from support.pages import MASK, grid, item_cell, pick, row, search, select_item_type
 from support.vault_items import (
     GENERATED_LENGTH,
     NAME,
@@ -127,6 +127,7 @@ def test_a_note_from_a_template_is_gone_after_a_restore_of_its_row(with_template
         item = rows_by_name(api)[name]
         assert item["cells"]["type"] == "note"
         assert item["cells"]["fields.host"] == "nas.local"
+        select_item_type(page, "Secure notes")
         search(page, name)
         expect(row(page, item["id"])).to_have_count(1)
 
@@ -198,6 +199,7 @@ def test_a_secret_typed_in_the_dialog_is_stored_and_never_queued_in_plain(
         assert item["cells"]["fields.host"] == "nas.local"
         listed = column in api.get("/api/grid")["toFill"].get(item["id"], [])
         assert not listed, "the typed secret cell is on the to-fill list"
+        select_item_type(page, "Secure notes")
         search(page, name)
         expect(row(page, item["id"])).to_have_count(1)
         cell = item_cell(page, item["id"], column)

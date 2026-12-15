@@ -15,7 +15,7 @@ from playwright.sync_api import Page, expect
 from support.api import COMMIT_TIMEOUT, Api, commit_new_entries, last_entry_id, rows_by_name
 from support.elsewhere import elsewhere
 from support.login import enter_account, log_in
-from support.pages import cell, grid
+from support.pages import cell, grid, select_item_type
 
 pytestmark = pytest.mark.usefixtures("vault_put_back")
 
@@ -55,6 +55,7 @@ def unlock_again(page: Page, api: Api) -> None:
     enter_account(page)
     log_in(page)
     grid(page)
+    select_item_type(page, "Secure notes")
 
 
 def wait_queued(api: Api, after: int) -> dict:
@@ -70,6 +71,7 @@ def wait_queued(api: Api, after: int) -> dict:
 
 def test_an_attachment_is_renamed_from_the_cell_menu_and_restored(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "Secure notes")
     [before] = attachments(api)
     ## the grid answer names an attachment by id and file name only, never its url or size
     assert set(before) == {"id", "fileName"}

@@ -18,18 +18,23 @@ from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api, rows_by_name
 from support.login import EMAIL, PASSWORD, SERVER, log_in, log_out_dialog, open_account, web_login
-from support.mcp import McpCall
+from support.mcp import McpCall, open_mcp_token_menu
 from support.pages import (
     MASK,
     QUEUED,
     UNLOCK_TIMEOUT,
     cell,
+    choose_account_action,
+    column_filter,
     grid,
     item_cell,
+    open_column_chooser,
     pick,
     row,
     search,
+    set_hide_empty_columns,
     settle,
+    show_all_vault_columns,
 )
 from support.queue_page import APPROVE_TIMEOUT, enable_mcp, item_id, open_queue
 from support.vault_items import new_item_dialog, save_templates
@@ -49,9 +54,6 @@ AXE_OPTIONS = {
 }
 ## (rule, selector of the element, why it stays): violations bwtidy keeps, for that element only
 KEPT = [
-    ## the build commit after the title is faint on purpose: it changes with every commit, and
-    ## the About page shows the version and the commit in full contrast
-    ("color-contrast", "header [data-shot-hide]"),
     ## a menu, a popover and a tooltip are layers over the page that MUI puts at the end of the
     ## body, outside the landmarks, and belong to the control that opened them
     ("region", ".MuiPopover-root *, .MuiPopper-root, .MuiPopper-root *"),
@@ -200,10 +202,14 @@ def test_the_login_pages_pass_axe(page: Page, axes: Axes) -> None:
 def test_the_vault_page_passes_axe(unlocked_page: Page, axes: Axes, api: Api) -> None:
     page = unlocked_page
     axes.scan("vault")
+    show_all_vault_columns(page)
 
-    page.get_by_role("button", name="Columns", exact=True).click()
+    open_column_chooser(page)
     axes.scan("column chooser")
     page.keyboard.press("Escape")
+
+    column_filter(page, "name")
+    scan_dialog(axes, "column filter")
 
     password = cell(page, LOGIN, "login.password")
     password.click(button="right")
@@ -227,14 +233,13 @@ def test_the_vault_page_passes_axe(unlocked_page: Page, axes: Axes, api: Api) ->
     header_menu_dialog(axes, "folder", "Manage folders…")
     header_menu_dialog(axes, "rareFields", "Set N")
     search(page, NOTE_WITH_FIELDS)
-    page.get_by_label("Hide empty columns").check()
-    settle(page)
+    set_hide_empty_columns(page)
     page.get_by_role("button", name="Actions for fields.Password", exact=True).click()
     axes.scan("header menu")
     close(page, page.get_by_role("menu"))
     header_menu_dialog(axes, "fields.Password", "Rename field…")
     header_menu_dialog(axes, "fields.Password", "Merge into…")
-    page.get_by_label("Hide empty columns").uncheck()
+    set_hide_empty_columns(page, False)
     search(page, "")
 
     rows = rows_by_name(api)
@@ -250,15 +255,15 @@ def test_the_vault_page_passes_axe(unlocked_page: Page, axes: Axes, api: Api) ->
     pick(dialog, "Start from", "Login")
     scan_dialog(axes, "new item dialog")
 
-    page.get_by_role("button", name=re.compile(r"^Color mode")).click()
+    choose_account_action(page, re.compile(r"^Color mode"))
     axes.scan("color mode menu")
-    close(page, page.get_by_role("menu"))
-    page.get_by_role("button", name="More actions").click()
-    axes.scan("more actions menu")
-    close(page, page.get_by_role("menu"))
-    page.get_by_role("button", name="MCP token").click()
+    close(page, page.get_by_role("menu", name="Color mode", exact=True))
+    axes.scan("account menu")
+    close(page, page.get_by_role("menu", name="Account", exact=True))
+    token_menu = open_mcp_token_menu(page)
     axes.scan("MCP token menu")
-    close(page, page.get_by_role("menu"))
+    close(page, token_menu)
+    close(page, page.get_by_role("menu", name="Account", exact=True))
     log_out_dialog(page)
     scan_dialog(axes, "log out dialog")
     axes.check()
@@ -266,8 +271,7 @@ def test_the_vault_page_passes_axe(unlocked_page: Page, axes: Axes, api: Api) ->
 
 def test_the_mcp_token_dialog_passes_axe(unlocked_page: Page, axes: Axes, mcp_token: str) -> None:
     page = unlocked_page
-    page.get_by_role("button", name="MCP token").click()
-    page.get_by_role("menuitem", name=re.compile(r"^(Create|Replace)")).click()
+    open_mcp_token_menu(page).get_by_role("menuitem", name=re.compile(r"^(Create|Replace)")).click()
     dialog = page.get_by_role("dialog", name="New MCP token")
     expect(dialog).to_be_visible()
     axes.scan("new MCP token dialog")
@@ -363,9 +367,9 @@ def write_usernames(api: Api, names: tuple[str, ...]) -> str:
 
 
 def test_the_queue_and_the_change_log_pass_axe(
-    unlocked_page: Page, axes: Axes, api: Api, propose_rename: Propose
+    wide_vault_page: Page, axes: Axes, api: Api, propose_rename: Propose
 ) -> None:
-    page = unlocked_page
+    page = wide_vault_page
     rows = rows_by_name(api)
     target = item_cell(page, rows[EDITED]["id"], "login.username")
     search(page, EDITED)
@@ -417,16 +421,14 @@ def test_the_queue_and_the_change_log_pass_axe(
 
 def test_settings_about_and_statistics_pass_axe(unlocked_page: Page, axes: Axes) -> None:
     page = unlocked_page
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     expect(page.get_by_role("heading", name="Settings")).to_be_visible()
     axes.scan("settings")
     page.get_by_role("button", name="Delete my data").click()
     scan_dialog(axes, "delete my data dialog")
     page.get_by_role("button", name="Delete my account").click()
     scan_dialog(axes, "delete my account dialog")
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="About bwtidy").click()
+    choose_account_action(page, "About bwtidy")
     expect(page.get_by_role("heading", name="About bwtidy")).to_be_visible()
     axes.scan("about")
     axes.check()
@@ -505,10 +507,25 @@ def arrow_to_column(page: Page, column: str, limit: int = 120) -> None:
     raise AssertionError(f"ArrowRight did not reach {column}")
 
 
-def into_grid(page: Page) -> None:
-    """From the search box Tab to the grid's header, then ArrowDown to the first row."""
+def filter_name_with_keyboard(page: Page, text: str) -> None:
     tab_to(page, page.locator(".ag-header-cell").first)
+    name = page.locator(".ag-header-cell[col-id='name']")
+    if not name.evaluate("element => element === document.activeElement"):
+        press(page, "ArrowRight")
+    expect(name).to_be_focused()
+    page.keyboard.press("Alt+ArrowDown")
+    dialog = page.get_by_role("dialog", name="Filter by name")
+    search_box = dialog.get_by_role("searchbox", name="Search")
+    expect(search_box).to_be_focused()
+    expect_focus_ring(page)
+    page.keyboard.type(text)
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(name).to_be_focused()
+    settle(page)
     press(page, "ArrowDown")
+    if focused(page).evaluate("element => !!element.closest('.ag-full-width-row')"):
+        press(page, "ArrowDown")
     expect(focused(page)).to_have_attribute("role", "gridcell")
 
 
@@ -546,14 +563,10 @@ def test_log_in_with_the_keyboard(page: Page) -> None:
     grid(page)
 
 
-def test_find_edit_and_reveal_with_the_keyboard(unlocked_page: Page, api: Api) -> None:
-    page = unlocked_page
+def test_find_edit_and_reveal_with_the_keyboard(wide_vault_page: Page, api: Api) -> None:
+    page = wide_vault_page
     item = rows_by_name(api)[KEYBOARD_ITEM]
-    search_box = page.get_by_role("searchbox", name="Search")
-    tab_to(page, search_box)
-    page.keyboard.type(KEYBOARD_ITEM)
-    settle(page)
-    into_grid(page)
+    filter_name_with_keyboard(page, KEYBOARD_ITEM)
 
     arrow_to_column(page, "login.username")
     press(page, "Enter")
@@ -627,11 +640,8 @@ def expect_focus_inside(page: Page, layer: Locator) -> None:
 
 ## the buttons on the Vault page that open a dialog, a menu or a popover, with what they open
 OPENERS: dict[str, Callable[[Page], Locator]] = {
-    "New item": lambda page: page.get_by_role("dialog", name="New item"),
-    "Columns": lambda page: page.locator(".MuiPopover-paper"),
-    "More actions": lambda page: page.get_by_role("menu"),
-    "MCP token": lambda page: page.get_by_role("menu"),
-    "Log out": lambda page: page.get_by_role("dialog", name="Log out"),
+    "Columns": lambda page: page.get_by_role("dialog", name="Columns", exact=True),
+    "Account menu": lambda page: page.get_by_role("menu", name="Account", exact=True),
 }
 
 
@@ -641,7 +651,8 @@ def test_a_dialog_or_menu_takes_the_focus_and_gives_it_back(
 ) -> None:
     page = unlocked_page
     layer_of = OPENERS[opener]
-    button = page.get_by_role("button", name=opener, exact=True)
+    label = re.compile(r"^Columns\b") if opener == "Columns" else opener
+    button = page.get_by_role("button", name=label, exact=True)
     tab_to(page, button, limit=60)
     press(page, "Enter")
     layer = layer_of(page)
@@ -654,13 +665,52 @@ def test_a_dialog_or_menu_takes_the_focus_and_gives_it_back(
     expect(button).to_be_focused()
 
 
+def test_the_new_item_dialog_gives_focus_back_to_the_add_row(unlocked_page: Page) -> None:
+    page = unlocked_page
+    tab_to(page, page.locator(".ag-header-cell").first)
+    name = page.locator(".ag-header-cell[col-id='name']")
+    if not name.evaluate("element => element === document.activeElement"):
+        press(page, "ArrowRight")
+    expect(name).to_be_focused()
+    press(page, "ArrowDown")
+    add_row = page.locator(".ag-full-width-row").filter(
+        has=page.get_by_role("group", name="Add a vault item")
+    )
+    expect(add_row).to_be_focused()
+
+    press(page, "Enter")
+    dialog = page.get_by_role("dialog", name="New item", exact=True)
+    expect(dialog).to_be_visible()
+    expect_focus_inside(page, dialog)
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(add_row).to_be_focused()
+    expect_focus_ring(page)
+
+
+def test_the_account_submenu_returns_keyboard_focus_to_its_trigger(unlocked_page: Page) -> None:
+    page = unlocked_page
+    button = page.get_by_role("button", name="Account menu", exact=True)
+    tab_to(page, button)
+    press(page, "Enter")
+    account = page.get_by_role("menu", name="Account", exact=True)
+    token = account.get_by_role("menuitem", name="MCP token", exact=True)
+    tab_to(page, token, "ArrowDown")
+    press(page, "ArrowRight")
+    submenu = page.get_by_role("menu", name="MCP token", exact=True)
+    expect(submenu).to_be_visible()
+    expect_focus_inside(page, submenu)
+    press(page, "Escape")
+    expect(submenu).to_be_hidden()
+    expect(token).to_be_focused()
+    press(page, "Escape")
+    expect(account).to_be_hidden()
+    expect(button).to_be_focused()
+
+
 def test_a_cell_menu_dialog_gives_the_focus_back_to_the_cell(unlocked_page: Page, api: Api) -> None:
     page = unlocked_page
-    search_box = page.get_by_role("searchbox", name="Search")
-    tab_to(page, search_box)
-    page.keyboard.type(KEYBOARD_ITEM)
-    settle(page)
-    into_grid(page)
+    filter_name_with_keyboard(page, KEYBOARD_ITEM)
     arrow_to_column(page, "name")
     name = focused(page)
     press(page, "Shift+F10")
@@ -717,8 +767,8 @@ def test_approve_and_reject_proposals_with_the_keyboard(
     assert f"{REJECTED} (a11y)" not in names, "the rejected rename was written"
 
 
-def test_restore_from_the_change_log_with_the_keyboard(unlocked_page: Page, api: Api) -> None:
-    page = unlocked_page
+def test_restore_from_the_change_log_with_the_keyboard(wide_vault_page: Page, api: Api) -> None:
+    page = wide_vault_page
     item = rows_by_name(api)[RESTORED]
     target = item_cell(page, item["id"], "login.username")
     search(page, RESTORED)

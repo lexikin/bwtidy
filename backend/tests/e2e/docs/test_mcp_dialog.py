@@ -11,6 +11,7 @@ import re
 
 from playwright.sync_api import Page, expect
 from support.api import Api
+from support.mcp import open_mcp_token_menu
 
 from tests.support.docs_shots import shot
 
@@ -18,8 +19,7 @@ from tests.support.docs_shots import shot
 def test_mcp_token_dialog(unlocked_page: Page, api: Api) -> None:
     page = unlocked_page
     try:
-        page.get_by_role("button", name="MCP token", exact=True).click()
-        page.get_by_role("menuitem", name="Create", exact=True).click()
+        open_mcp_token_menu(page).get_by_role("menuitem", name="Create", exact=True).click()
         ask = page.get_by_role("dialog", name="New MCP token")
         ask.get_by_role("button", name="Create", exact=True).click()
         dialog = page.get_by_role("dialog", name="MCP token", exact=True)

@@ -1,9 +1,9 @@
 import { SvgIcon } from '@mui/material'
 
-export function MoreIcon() {
+export function AccountIcon() {
   return (
     <SvgIcon>
-      <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2m0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2" />
+      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 14a8 8 0 0 1-5.4-2.1C7 15.8 9.6 15 12 15s5 .8 5.4 2.9A8 8 0 0 1 12 20" />
     </SvgIcon>
   )
 }

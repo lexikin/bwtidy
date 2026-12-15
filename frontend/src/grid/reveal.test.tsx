@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
+import type { PropsWithChildren } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { jsonResponse, mockFetch } from '../test-utils.tsx'
-import { REVEAL_MS, useRevealedSecret } from './reveal.ts'
+import { REVEAL_MS, SecretRevealTimeoutContext, useRevealedSecret } from './reveal.ts'
+import { PASSWORD_COLUMN, TOTP_COLUMN, useSecretColumnReveal } from './useSecretColumnReveal.ts'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -27,6 +29,35 @@ test('a revealed value is hidden again after the delay', async () => {
 
   await act(() => vi.advanceTimersByTimeAsync(1))
   expect(result.current.value).toBeNull()
+})
+
+test('disabling the timeout leaves the revealed value until it is hidden', async () => {
+  mockFetch({
+    'GET /api/items/item-1/secret?column=login.password': () => jsonResponse(200, { value: 'synthetic value' }),
+  })
+  const { result } = renderHook(() => useRevealedSecret('item-1', PASSWORD_COLUMN), {
+    wrapper: ({ children }: PropsWithChildren) => <SecretRevealTimeoutContext value={0}>{children}</SecretRevealTimeoutContext>,
+  })
+
+  await act(() => result.current.toggle())
+  await act(() => vi.advanceTimersByTimeAsync(REVEAL_MS * 2))
+  expect(result.current.value !== null).toBe(true)
+
+  act(() => result.current.hide())
+  expect(result.current.value).toBeNull()
+})
+
+test('each column expires from when it was revealed', async () => {
+  const { result } = renderHook(() => useSecretColumnReveal('login', 2000))
+  act(() => result.current.toggle(PASSWORD_COLUMN))
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  act(() => result.current.toggle(TOTP_COLUMN))
+  expect([...result.current.active.keys()]).toEqual([PASSWORD_COLUMN, TOTP_COLUMN])
+
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  expect([...result.current.active.keys()]).toEqual([TOTP_COLUMN])
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  expect(result.current.active.size).toBe(0)
 })
 
 test('a failed fetch is marked and a retry clears the mark', async () => {

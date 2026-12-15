@@ -13,7 +13,7 @@ from playwright.sync_api import Locator, Page, expect
 from support.accounts import account_dir_exists
 from support.api import COMMIT_TIMEOUT, Api, commit_new_entries, last_entry_id, rows_by_name
 from support.login import EMAIL, RESTORE_EMAIL, SERVER, enter_account, log_in
-from support.pages import UNLOCK_TIMEOUT, grid, search, type_into
+from support.pages import UNLOCK_TIMEOUT, choose_account_action, grid, search, type_into
 
 ITEM = "Example Forge"
 ## the deletion stops a running background backup first, which can take its next step
@@ -21,8 +21,7 @@ DELETE_MS = COMMIT_TIMEOUT * 1000
 
 
 def open_settings(page: Page) -> Locator:
-    page.get_by_role("button", name="More actions").click()
-    page.get_by_role("menuitem", name="Settings").click()
+    choose_account_action(page, "Settings")
     section = page.get_by_role("region", name="Delete data")
     expect(section).to_be_visible()
     return section
@@ -39,8 +38,8 @@ def confirm_dialog(page: Page, section: Locator, name: str, email: str) -> Locat
     return dialog
 
 
-def test_delete_my_data_empties_the_change_log_and_the_backups(unlocked_page: Page, api: Api):
-    page = unlocked_page
+def test_delete_my_data_empties_the_change_log_and_the_backups(wide_vault_page: Page, api: Api):
+    page = wide_vault_page
     api.wait_saved()
     assert api.get("/api/queue?status=pending") == [], "a test before left a pending entry"
     row = rows_by_name(api)[ITEM]

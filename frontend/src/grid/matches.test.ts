@@ -6,9 +6,6 @@ import {
   defaultMapping,
   fillLabel,
   fitsPattern,
-  FORMAT_OFF,
-  FORMAT_PARTIAL,
-  matchesFormatFilter,
   matchLabel,
   matchOrder,
   matchTooltip,
@@ -138,30 +135,6 @@ test('the template column sorts by the score, a match over every near miss and n
   expect(matchOrder({ match: null, scores: [] })).toBe(-1)
   expect(matchOrder(near(4.8))).toBeGreaterThan(matchOrder(near(4.37)))
   expect(matchOrder(full)).toBeGreaterThan(matchOrder(near(4.8)))
-})
-
-test('the Format filter goes by the template the row shows', () => {
-  const off = { match: null, scores: [formatScore([pinFormat], 2.8, 3)] }
-  const none = { match: null, scores: [formatScore([{ ...pinFormat, score: 0 }], 2, 3)] }
-  const full = { match: 'Computer', scores: [formatScore([{ ...pinFormat, score: 1 }], 3, 3)] }
-  const without = { match: 'Other', scores: [{ ...nearMiss, template: 'Other', filled: 4, typeMatches: true }] }
-  for (const match of [off, none, full, without, undefined]) {
-    expect(matchesFormatFilter(match, '')).toBe(true)
-  }
-  expect([off, none, full, without, undefined].map((match) => matchesFormatFilter(match, FORMAT_OFF))).toEqual([
-    true,
-    true,
-    false,
-    false,
-    false,
-  ])
-  expect([off, none, full, without, undefined].map((match) => matchesFormatFilter(match, FORMAT_PARTIAL))).toEqual([
-    true,
-    false,
-    false,
-    false,
-    false,
-  ])
 })
 
 const shared: Template = {

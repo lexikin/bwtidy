@@ -151,11 +151,15 @@ export function nearDuplicatesByColumn(groups: NearDuplicateGroup[]): Map<string
 export interface HeaderActions {
   nearDuplicates: Map<string, NearDuplicate>
   openMenu: (columnId: string, anchor: HTMLElement) => void
+  openFilter: (columnId: string, label: string, anchor: HTMLElement) => void
+  filteredColumns: ReadonlySet<string>
   mergeColumns: (columnIds: string[]) => void
 }
 
 export const HeaderContext = createContext<HeaderActions>({
   nearDuplicates: new Map(),
   openMenu: () => {},
+  openFilter: () => {},
+  filteredColumns: new Set(),
   mergeColumns: () => {},
 })

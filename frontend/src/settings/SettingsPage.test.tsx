@@ -130,6 +130,33 @@ test('a refused hide choice says so and shows the stored one again', async () =>
   await waitFor(() => expect(screen.getByRole('checkbox', { name: HIDE_LABEL })).not.toBeChecked())
 })
 
+test('the secret reveal timeout defaults to 30 seconds and accepts zero on blur', async () => {
+  const fetchMock = renderPage()
+  const timeout = await screen.findByRole('spinbutton', { name: 'Secret reveal timeout (seconds)' })
+  await waitFor(() => expect(timeout).not.toBeDisabled())
+  expect(timeout).toHaveValue(30)
+  expect(timeout).toHaveAccessibleDescription('0 turns the timeout off.')
+
+  fireEvent.change(timeout, { target: { value: '0' } })
+  expect(bodies(fetchMock, 'PUT', '/api/settings/display')).toEqual([])
+  fireEvent.blur(timeout)
+
+  await waitFor(() => expect(bodies(fetchMock, 'PUT', '/api/settings/display')).toEqual([{ secretRevealSeconds: 0 }]))
+  expect(timeout).toHaveValue(0)
+})
+
+test('an invalid reveal timeout is explained and sends no settings change', async () => {
+  const fetchMock = renderPage()
+  const timeout = await screen.findByRole('spinbutton', { name: 'Secret reveal timeout (seconds)' })
+  await waitFor(() => expect(timeout).not.toBeDisabled())
+
+  fireEvent.change(timeout, { target: { value: '1.5' } })
+  fireEvent.blur(timeout)
+
+  expect(timeout).toHaveAccessibleDescription('Enter a whole number from 0 to 3600.')
+  expect(bodies(fetchMock, 'PUT', '/api/settings/display')).toEqual([])
+})
+
 test('the page shows the default, and Save stays off until something changed', async () => {
   renderPage()
   expect(await screen.findByRole('heading', { name: 'Password generator' })).toBeInTheDocument()
@@ -244,7 +271,7 @@ test('a save under way and stored settings that are not valid show', async () =>
   expect(screen.getByText(/next save replaces them: generator settings default.length/)).toBeInTheDocument()
 })
 
-test('More actions opens the Settings page', async () => {
+test('the account menu opens the Settings page', async () => {
   mockFetch({
     'GET /api/session': () =>
       jsonResponse(200, {
@@ -259,7 +286,7 @@ test('More actions opens the Settings page', async () => {
     'POST /api/generator/example': () => jsonResponse(200, { value: 'example-value' }),
   })
   renderWithQuery(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }))
   expect(await screen.findByRole('heading', { name: 'Password generator' })).toBeInTheDocument()
 })
@@ -428,7 +455,7 @@ test('Delete my account forgets the account and shows the account form', async (
     'DELETE /gateway/account': () => jsonResponse(204),
   })
   renderWithQuery(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' }))
   const dialog = await openDeleteDialog('Delete my account')
   expect(within(dialog).getByText('the account itself')).toBeInTheDocument()

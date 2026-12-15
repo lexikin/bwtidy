@@ -115,10 +115,10 @@ backup first and a Change log row for each change.
 - The token picks the account. An agent reaches only the account whose token
   it holds. bwtidy keeps only a hash of the token, so it shows the token just
   once.
-- MCP works only while it is switched on in the app bar and your session
-  runs. By default the session ends 2 minutes after the last tab closes (see
-  [The session](login.md#the-session)). Every login starts with MCP switched
-  off.
+- MCP works only while it is switched on in the Account menu and your
+  session runs. By default the session ends 2 minutes after the last tab
+  closes (see [The session](login.md#the-session)). Every login starts with
+  MCP switched off.
 - The server answers only requests addressed to localhost or to a host name
   you allowed in `BWTIDY_MCP_HOSTS`. That way a web page cannot reach it
   through a host name of its own.

@@ -51,7 +51,8 @@ API_COVERAGE = {
     "grid": (
         "bw_login create gateway grid mcp normalize ssh_key templates to_fill writes",
         "cell_menu create_item dismiss editing folders grid mcp near_miss normalize restore "
-        "statistics to_fill unavailable_cells docs/column_chooser docs/merge_duplicates "
+        "secret_reveal statistics to_fill unavailable_cells vault_views "
+        "docs/column_chooser docs/merge_duplicates "
         "docs/reference docs/tutorials docs/vault_grid",
     ),
     "mcp": ("gateway mcp set_uris", "mcp docs/explanation docs/mcp_dialog docs/tutorials"),
@@ -75,7 +76,7 @@ API_COVERAGE = {
     ),
     "settings": (
         "",
-        "color_mode compact_layout date_format grid no_password_manager "
+        "color_mode compact_layout date_format grid no_password_manager secret_reveal "
         "docs/more_menu docs/reference_pages",
     ),
     "statistics": ("gateway", "statistics"),

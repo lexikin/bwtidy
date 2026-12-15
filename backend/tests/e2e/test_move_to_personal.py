@@ -9,6 +9,7 @@ import re
 import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api
+from support.pages import search, select_item_type
 
 pytestmark = pytest.mark.usefixtures("file_put_back")
 
@@ -25,7 +26,7 @@ COMMIT_TIMEOUT = 120_000
 
 def row_id(page: Page, item: str) -> str:
     """The grid row id of an item, found through its name cell after a search."""
-    page.get_by_label("Search").fill(item)
+    search(page, item)
     name = page.locator(".ag-cell[col-id='name']").get_by_text(item, exact=True)
     expect(name).to_have_count(1)
     found = name.locator("xpath=ancestor::*[@row-id][1]").get_attribute("row-id")
@@ -44,6 +45,7 @@ def moves_to_personal(api: Api) -> int:
 
 def test_move_an_organization_item_to_the_personal_vault(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "Secure notes")
     earlier = moves_to_personal(api)
     old = row_id(page, ITEM)
     organization = cell(page, old, "organization")

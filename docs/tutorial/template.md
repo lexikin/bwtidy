@@ -58,12 +58,14 @@ saves them right away (see [The bwtidy note](../explanation/tool-note.md)).
 
 ## See it in the grid
 
-Click Vault. The template column now says Web login for most of your
-logins. Pick Off their format in the Format filter ① and switch on Hide
-empty columns. The grid then keeps the logins whose address is missing or
-does not fit Web address.
+Click Vault and choose All. Open Columns and click Show all. Close
+the chooser. The template column says Web login for most of your logins.
+Open the `uris` filter ① and pick Off their format under Format.
+Click Apply. Open Columns below the grid and switch on Hide empty columns.
+Close the chooser. The grid then keeps the logins whose address is missing
+or does not fit Web address.
 
-![The grid filtered to Off their format shows four logins from Bike club to Train tickets. The filter and the uris cell of Mail relay are outlined as 1 and 2.](../images/tutorial-template-off-format.png)
+![The grid filtered to Off their format shows four logins from Bike club to Train tickets. The uris filter and the uris cell of Mail relay are outlined as 1 and 2.](../images/tutorial-template-off-format.png)
 
 For a near miss the template column shows the fill score. `Web login 3/5`
 means that the item has 3 of the 5 things the template counts. These are its
@@ -103,8 +105,9 @@ The notes Old webshop and School portal hold a username and a password in
 custom fields. They are logins in disguise that the browser extension cannot
 fill in. The template turns them into logins.
 
-1. Set the Format filter back to All and switch off Hide empty columns. Then
-   type `Old webshop` in Search.
+1. Click Clear filters. Open Columns and switch off Hide empty columns.
+   Close the chooser. Open the `name` filter. Type `Old webshop` in Search
+   and click Apply.
 2. Right click its name and pick Convert to template… in the menu. Pick Web
    login as the Template.
 3. bwtidy pairs the values by name. `fields.username` goes into
@@ -119,13 +122,14 @@ fill in. The template turns them into logins.
     trash. The dialog says so too.
 
 4. Do the same for School portal.
-5. Clear Search and click Commit now in the app bar.
+5. Click Clear filters and then click Commit now in the app bar.
 
 ## Add the address
 
-Pick Off their format in the Format filter again and switch on Hide empty
-columns. Old webshop and School portal are logins now at `Web login 3/5`.
-Their mark is empty because they still lack an address.
+Open the `uris` filter and pick Off their format again. Click Apply. Open
+Columns and switch on Hide empty columns. Close the chooser. Old webshop and
+School portal are logins now at `Web login 3/5`. Their mark is empty because
+they still lack an address.
 
 ![The grid filtered to Off their format, with Old webshop and School portal as Web login 3/5 and the empty uris cell of Old webshop outlined](../images/tutorial-template-converted.png)
 
@@ -141,8 +145,9 @@ Give School portal the address `https://school.example.test` the same way
 and click Commit now.
 
 The two logins then leave the filtered grid because they fit the template.
-Set the Format filter to All and pick Web login in the Template filter. Then
-type `shop` in Search.
+Click Clear filters. Open the `template` filter and untick Select all. Tick
+Web login and click Apply. Then open the `name` filter. Type `shop` in
+Search and click Apply.
 
 ![The matches of Web login searched for shop are Old webshop and Shoe shop. Old webshop's template cell and its uris cell with a filled mark are outlined.](../images/tutorial-template-match.png)
 
@@ -169,8 +174,8 @@ next tutorial, since it builds on them.
 - [The web UI, Types](../reference/ui.md#types) describes every field of the
   template and datatype editors, such as optional coordinates and field name
   patterns.
-- [The web UI, Toolbar](../reference/ui.md#toolbar) describes the Template
-  and Format filters.
+- [The web UI, Column filters](../reference/ui.md#column-filters) describes
+  the template and format choices.
 - [Your first MCP cleanup](mcp.md) is the next tutorial. An agent
   sees your templates and how well each item fits them. It can propose
   applying one.

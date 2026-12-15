@@ -5,7 +5,7 @@ from typing import Literal
 
 import pytest
 from playwright.sync_api import Page, expect
-from support.pages import cell, grid, hover_tooltip
+from support.pages import cell, grid, hover_tooltip, show_all_vault_columns
 
 UNAVAILABLE = re.compile(r"\bbw-unavailable-cell\b")
 NOTE = "Door code"
@@ -20,8 +20,8 @@ def background_alpha(color: str) -> float:
     return float(alpha.group(1)) if alpha else 1.0
 
 
-def test_a_notes_login_username_is_grey_and_says_why(unlocked_page: Page):
-    page = unlocked_page
+def test_a_notes_login_username_is_grey_and_says_why(wide_vault_page: Page):
+    page = wide_vault_page
     username = cell(page, NOTE, "login.username")
     expect(username).to_have_class(UNAVAILABLE)
 
@@ -35,21 +35,22 @@ def test_a_notes_login_username_is_grey_and_says_why(unlocked_page: Page):
     expect(page.get_by_role("alert").filter(has_text="login.username")).to_have_count(0)
 
 
-def test_a_logins_login_username_is_not_grey(unlocked_page: Page):
-    username = cell(unlocked_page, LOGIN, "login.username")
+def test_a_logins_login_username_is_not_grey(wide_vault_page: Page):
+    username = cell(wide_vault_page, LOGIN, "login.username")
     expect(username).to_be_visible()
     expect(username).not_to_have_class(UNAVAILABLE)
 
 
 @pytest.mark.parametrize(("scheme", "alpha"), [("light", 0.014), ("dark", 0.028)])
 def test_the_grey_keeps_35_percent_of_the_hover_tint(
-    unlocked_page: Page, scheme: Literal["dark", "light"], alpha: float
+    wide_vault_page: Page, scheme: Literal["dark", "light"], alpha: float
 ):
-    page = unlocked_page
+    page = wide_vault_page
     ## System is the default color mode, so the browser's color scheme decides
     page.emulate_media(color_scheme=scheme)
     page.reload()
     grid(page)
+    show_all_vault_columns(page)
     username = cell(page, NOTE, "login.username")
     expect(username).to_have_class(UNAVAILABLE)
     color = username.evaluate("el => getComputedStyle(el).backgroundColor")

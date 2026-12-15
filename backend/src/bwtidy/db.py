@@ -182,6 +182,7 @@ DATE_FORMAT = "date_format"
 HIDE_TOOL_NOTE = "hide_tool_note"
 ## the N of the grid's Rare fields column (docs/reference/ui.md, Cells)
 RARE_FIELDS_MAX = "rare_fields_max"
+SECRET_REVEAL_SECONDS = "secret_reveal_seconds"
 
 QUEUE_COLUMNS = (
     "id, created_at, source, summary, operation_json, status, decided_at, result, diff_json, "

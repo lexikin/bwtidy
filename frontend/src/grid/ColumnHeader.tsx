@@ -3,7 +3,9 @@ import type { CustomHeaderProps } from 'ag-grid-react'
 import { type RefObject, useContext, useEffect, useRef, useState } from 'react'
 import { useColorMode } from '../theme/colorMode.tsx'
 import type { GridRow } from '../api/grid.ts'
+import { EyeIcon } from '../shared/EyeIcon.tsx'
 import { HeaderContext, type NearDuplicate } from './normalize.ts'
+import { canRevealColumn, REVEAL_COLUMN_LABELS, SecretColumnRevealContext, type RevealColumn } from './useSecretColumnReveal.ts'
 
 // AG Grid sorts on a native click on the header and starts a column move on
 // mousedown. Both are stopped right at the button, which also means React
@@ -93,23 +95,103 @@ function NearDuplicateMarker({ columnId, nearDuplicate }: { columnId: string; ne
   )
 }
 
-// The inner part of a field column header: the near-duplicate marker, the
-// name and the menu button. AG Grid keeps sorting and resizing around it.
-export function FieldHeader(props: CustomHeaderProps<GridRow>) {
-  const { nearDuplicates, openMenu } = useContext(HeaderContext)
+interface HeaderControls {
+  hasActions?: boolean
+  filterable?: boolean
+}
+
+function ActionsButton({ columnId }: { columnId: string }) {
+  const { openMenu } = useContext(HeaderContext)
+  const button = useRef<HTMLButtonElement>(null)
+  useOwnClick(button, (element) => openMenu(columnId, element))
+  return (
+    <Box component="button" type="button" ref={button} aria-label={`Actions for ${columnId}`} tabIndex={-1} sx={iconButton}>
+      ⋮
+    </Box>
+  )
+}
+
+function FilterButton({ columnId, label }: { columnId: string; label: string }) {
+  const { openFilter, filteredColumns } = useContext(HeaderContext)
+  const button = useRef<HTMLButtonElement>(null)
+  useOwnClick(button, (element) => openFilter(columnId, label, element))
+  const active = filteredColumns.has(columnId)
+  const buttonLabel = `Filter by ${label}`
+  return (
+    <Box
+      component="button"
+      type="button"
+      ref={button}
+      aria-label={buttonLabel}
+      aria-haspopup="dialog"
+      aria-pressed={active}
+      title={buttonLabel}
+      tabIndex={-1}
+      sx={{
+        ...iconButton,
+        display: 'inline-grid',
+        placeItems: 'center',
+        minWidth: 22,
+        minHeight: 24,
+        ml: 'auto',
+        borderRadius: 1,
+        color: active ? 'primary.contrastText' : 'text.secondary',
+        bgcolor: active ? 'primary.main' : 'transparent',
+        '&:hover': { bgcolor: active ? 'primary.dark' : 'action.hover' },
+      }}
+    >
+      <span className="ag-icon ag-icon-filter" aria-hidden="true" />
+    </Box>
+  )
+}
+
+function ColumnRevealButton({ columnId }: { columnId: RevealColumn }) {
+  const { active, toggle } = useContext(SecretColumnRevealContext)
+  const button = useRef<HTMLButtonElement>(null)
+  const shown = active.has(columnId)
+  useOwnClick(button, () => toggle(columnId))
+  const labels = REVEAL_COLUMN_LABELS[columnId]
+  const label = shown ? labels.hide : labels.show
+  return (
+    <Box
+      component="button"
+      type="button"
+      ref={button}
+      aria-label={label}
+      aria-pressed={shown}
+      title={label}
+      tabIndex={-1}
+      sx={{
+        ...iconButton,
+        display: 'inline-grid',
+        placeItems: 'center',
+        minWidth: 22,
+        minHeight: 24,
+        borderRadius: 1,
+        fontSize: '1.1rem',
+        color: shown ? 'primary.main' : 'text.secondary',
+        '&:hover': { bgcolor: 'action.hover' },
+      }}
+    >
+      <EyeIcon off={shown} />
+    </Box>
+  )
+}
+
+// AG Grid keeps sorting and resizing around the inner header.
+export function ColumnHeader(props: CustomHeaderProps<GridRow> & HeaderControls) {
+  const { nearDuplicates } = useContext(HeaderContext)
   const columnId = props.column.getColId()
   const nearDuplicate = nearDuplicates.get(columnId)
-  const menuButton = useRef<HTMLButtonElement>(null)
-  useOwnClick(menuButton, (element) => openMenu(columnId, element))
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-      {nearDuplicate && <NearDuplicateMarker columnId={columnId} nearDuplicate={nearDuplicate} />}
+    <Box className="bw-column-header" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, width: '100%', minWidth: 0 }}>
+      {props.hasActions && nearDuplicate && <NearDuplicateMarker columnId={columnId} nearDuplicate={nearDuplicate} />}
       <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {props.displayName}
       </Box>
-      <Box component="button" type="button" ref={menuButton} aria-label={`Actions for ${columnId}`} sx={iconButton}>
-        ⋮
-      </Box>
+      {props.hasActions && <ActionsButton columnId={columnId} />}
+      {props.filterable && <FilterButton columnId={columnId} label={props.displayName} />}
+      {props.filterable && canRevealColumn(columnId) && <ColumnRevealButton columnId={columnId} />}
     </Box>
   )
 }

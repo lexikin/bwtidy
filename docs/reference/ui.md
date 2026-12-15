@@ -21,17 +21,30 @@ are not archived, and the trash is left out as before. Archived items stay in
 the backups. Each column is a coordinate, which is a place a value can be such
 as `login.username` or `fields.PIN`. The columns sit under the groups Item and
 Custom fields and under a group for each item type that has fields of its own.
-`name` and `template` stay pinned on the left. A header's tooltip gives the full
+`name` stays pinned on the left. You can show `template` with the Columns
+cog. It stays pinned beside `name`. A header's tooltip gives the full
 coordinate and how many items have a value in it.
 
-A column shows for every coordinate that some item has a value in.
-`favorite` and `reprompt` are always there, so you can set them on any item.
+A column is available for every coordinate that some item has a value in.
+`favorite` and `reprompt` are always available to set on any item.
 A false value counts as empty and a masked secret counts as a value. That
 holds for the count in a header's tooltip and for Hide empty columns. The
 count is over the whole vault and not over the shown rows.
 
 `type` cannot be edited in a cell. [Convert to template…](#cell-menu) is the
 way to give an item another type.
+
+### Item type views
+
+The type switcher is beside the Columns cog below the grid. A new session
+starts on Logins. Choose All to see every item with its common columns.
+Pick an item type to see its items with their built-in and custom fields.
+Column choices and filters are separate for each view. The item count is
+for the view you have open.
+
+Open the Columns cog in All to show a field from any type. Show all
+lets you work with every column at once. In Logins the credentials appear
+first after the name. The passkeys and URIs come before the other fields.
 
 ### Columns
 
@@ -66,9 +79,8 @@ The built-in values have these columns.
 
 ### Toolbar
 
-![The toolbar above the grid with its buttons and filters and the number of items](../images/reference-toolbar.png)
+![The Vault controls below the grid with the Columns cog, item type tabs and item count](../images/reference-toolbar.png)
 
-- New item opens the New item dialog (see [New item](#new-item)).
 - To fill in (N) shows only the items with a secret field on your To fill in
   list. That list holds the empty secret fields you still have to fill in
   (see [The bwtidy note](../explanation/tool-note.md#what-it-holds)). The
@@ -76,33 +88,43 @@ The built-in values have these columns.
   again.
 - Own generator settings (N) shows only the items with a generator setting of
   their own. The chip is there while at least one item has one.
-- Search keeps the rows where every word is in some text cell, though never
-  in a secret one. It tints the cells that hold a word. Search and the
-  filters look at the saved values and not at the queued ones.
-- The Type and Folder filters keep the rows with the value you pick, and so
-  do Organization and Collection. No folder and No collection keep the items
-  without a folder or a collection. Personal keeps the items in your personal
-  vault.
-- Template keeps the items that match a [template](#templates). It can also
-  keep the near misses of a template (Near misses of NAME) or the items that
-  match none (No template).
-- Format set to Off their format keeps the rows with a value that does not
-  fully match its [datatype](#datatypes). An empty value counts too. Partial
-  keeps the rows with a value that matches in part.
-- Hide empty columns hides the columns with no value in the shown rows.
-- Hide rare field columns hides the columns that Rare fields has taken in (see
-  [Cells](#cells)). It is off while Rare fields is off and turns on by itself
-  once N is above 0.
-- Show queued changes shows the changes waiting in the queue as if they were
-  written. It is on by default. When several entries change one cell the
-  newest one shows. A queued secret stays masked without an eye, as the vault
-  does not hold it yet. A field that only a queued change adds gets a column
-  of its own.
-- Columns opens the column chooser (see
-  [Show or hide columns](../how-to/show-hide-columns.md)). Its Merge selected
-  columns opens Merge columns for the two or more columns you selected for
+- Clear filters resets all column filters. It appears while a column filter
+  is active.
+- The Columns cog opens the column chooser above the toolbar (see
+  [Show or hide columns](../how-to/show-hide-columns.md)). The chooser also
+  offers Merge selected columns when you select two or more columns for
   merge. There you pick the Target column. Clear deselects them.
-- N items (or N of M items) says how many rows the filters keep.
+- N items (or N of M items) on the right says how many rows the filters keep.
+
+Show queued changes in the chooser previews the grid after the queued edits
+are written. It is on by default. When several entries change one cell the
+newest one shows. A queued secret stays masked without an eye because the
+vault does not hold it yet. A field that only a queued change adds gets a
+column of its own.
+
+### Column filters
+
+Click the funnel in a column header to open its filter. Type in Search to
+keep rows where the column contains every word. Search ignores letter case.
+Use the checkboxes to keep rows with any of the selected values. Select all
+toggles all the values shown in the filter. Click Apply to update the grid.
+
+The grid combines filters across columns and tints the cells found by
+Search. An active filter has a colored funnel. Clear in the filter resets
+that column alone. The filters use saved values even when the grid shows
+queued changes.
+
+- (Blanks) keeps empty cells. In `folder` and `collections` the choices
+  are No folder and No collection. Personal in `organization` keeps the
+  items in your personal vault.
+- (Hidden) keeps masked values without showing them. Search skips those
+  values.
+- In `template` you can pick a [template](#templates) by name or keep its
+  near misses with Near misses of NAME. No template keeps the items whose
+  template cells are empty.
+- Where the column has a [datatype](#datatypes), Format offers Off their
+  format for values that fail to match fully. This includes missing values.
+  Partial keeps values that match in part.
 
 ### Cells
 
@@ -129,9 +151,16 @@ The built-in values have these columns.
   linked field has no value of its own.
 - Right click, the context menu key or Shift+F10 opens the
   [cell menu](#cell-menu).
-- The eye of a secret cell has Reveal and Hide. Reveal shows the value for 30
-  seconds or until the row scrolls away. Hide hides it at once. See
+- The eye of a secret cell has Reveal and Hide. A reveal lasts until its
+  timeout or until the cell leaves view. Hide masks it at once. See
   [Secret values and backups](../explanation/secrets.md).
+- The eyes in the `login.password` and `login.totp` headers reveal that
+  column's saved values in view. As you scroll they reveal newly visible rows
+  and mask those that leave. Click the eye again to end the column reveal.
+  It also ends when the column leaves view.
+- A revealed TOTP cell shows the current code with a round countdown. The
+  countdown shows when the next code replaces it. Your browser generates
+  the code when you open bwtidy over HTTPS or on localhost.
 - The checkbox at the start of a row ticks the item for the
   [selection bar](#selection-bar). Shift-click ticks a range and the header's
   checkbox ticks every shown row.
@@ -194,8 +223,8 @@ disabled.
 ![The cell menu of a login's password cell, with Cell and Row parts](../images/reference-cell-menu.png)
 
 - Reveal value and Hide value do what the eye of a secret cell does. On a
-  Rare fields cell they name the secret they show. They are the way to reveal
-  a value without a mouse.
+  Rare fields cell they name the secret they show. Use them to reveal one
+  cell with the keyboard.
 - Edit value edits the cell like a double click.
 - Remove value removes the value from the item.
 - Mark to fill in puts an empty secret cell on your To fill in list. Unmark
@@ -290,9 +319,10 @@ The selection bar shows below the grid while any row is ticked.
 
 ### New item
 
-New item adds an item of any type or from a stored template (Start from). The
-dialog asks for the Name and Folder and the fields. It also asks for the
-Organization when you belong to one.
+Click New item in the first row below the column headers to open the dialog.
+The row stays in view as you scroll. The dialog adds an item of any type or
+from a stored template (Start from). The dialog asks for the Name and Folder
+and the fields. It also asks for the Organization when you belong to one.
 
 ![The New item dialog started from Login with the login's fields and Generate a password](../images/reference-new-item.png)
 
@@ -720,10 +750,10 @@ Restore is refused before anything is written in these cases:
 
 ## Settings
 
-Settings opens from More actions. It has the three sections Display, Password
-generator and Delete data. Display holds the first three settings below.
+Settings opens from Account. It has the three sections Display, Password
+generator and Delete data.
 
-![The Display section of the Settings page with Date and time format, Layout and Hide bwtidy's own note](../images/reference-settings-display.png)
+![The Display section of Settings with the date format, layout, note visibility and secret reveal timeout](../images/reference-settings-display.png)
 
 - Date and time format sets how every date and time shows, in the browser's
   time zone. The date fields of the filters follow it too. The choice is kept
@@ -742,6 +772,10 @@ generator and Delete data. Display holds the first three settings below.
   [The bwtidy note](../explanation/tool-note.md)). The number of items and
   Select all then leave it out too. It is off by default and kept for the
   account.
+- Secret reveal timeout in Display sets how long revealed cells or columns
+  stay open. It takes whole seconds from 0 to 3600 and defaults to 30.
+  Set it to 0 to keep them revealed until you hide them or they leave
+  view. The setting is kept for the account.
 - Password generator picks Password or Passphrase with the options of
   Bitwarden's own generator. Example shows what it makes and Another example
   makes a new one. Save keeps the choice as the default. An item can have its
@@ -821,8 +855,8 @@ MAJOR.MINOR.PATCH with pre-releases as `-alpha.N`, `-beta.N` and `-rc.N`.
 way to 1.0.0.
 
 The About page shows the version and then the commit the running image was
-built from, as in `Version 0.1.0-alpha.1 (261111 7db8830)`. The app bar shows
-the short commit faintly after the title (`7db8830`).
+built from. For example it might say `Version 0.1.0-alpha.1 (261111 7db8830)`.
+The Account menu shows the short commit when the build includes one.
 
 ## Login pages
 
@@ -859,17 +893,43 @@ the account's server and email read-only.
 - Commit now writes your unsaved edits at once. It is there while you have
   some.
 - A spinner shows while a write runs. Hover it to see the step of the write.
-- The account shows the email of the open account. It adds the server's host
-  when that is not bitwarden.com.
+
+### Search vault
+
+Use Search vault in the app bar from any page. Every word must appear in
+the item's saved text. Words can match different fields and letter case
+does not matter. Search skips secret values.
+
+Up to 20 suggestions show the item's name and type. The folder is shown
+when there is one. Pick a suggestion to open its type view in Vault and
+focus the item. This clears that view's row filters and empties the search
+box. Use an arrow key and Enter to pick a suggestion with the keyboard.
+
+### Account
+
+The Account icon at the right end of the app bar ① opens a menu. The email
+of the open account appears first. Its full server URL is below in italics.
+The third line shows the build as `# 7db8830`. Point at the build to see the
+full version.
+
+![The app bar with the Account icon outlined and numbered 1](../images/more-menu-closed.png)
+
+The menu holds [Settings](#settings), Switch account and About bwtidy ②.
+Switch account tries to write the edits that wait. It then ends the session
+and opens the account form. About bwtidy opens the [About](#about) page.
+The menu also holds MCP, MCP token, Color mode and Log out.
+
+![The open Account menu showing the email and server URL with About bwtidy outlined as 2](../images/more-menu-open.png)
 
 ### MCP
 
-- MCP switches the MCP server on or off for this session. It is green while
-  on and the app bar takes on a red tint.
+- MCP in the Account menu switches the MCP server on or off for this
+  session. The app bar takes on a red tint while MCP is on.
 - MCP token shows when the token was made, when it expires and when it was
-  last used. It has Create (or Replace) and Remove. A chip next to it warns
-  before the token expires. Create and Replace open a dialog with the new
-  token and the MCP URL, each with a Copy button. The token shows only once.
+  last used. It has Create (or Replace) and Remove. The Account menu warns
+  beside MCP token before the token expires. Create and Replace open a dialog
+  with the new token and the MCP URL. Each has a Copy button. The token shows
+  only once.
   The dialog also links to how to connect your client.
 
 ![The MCP token dialog with the token and the MCP URL, and the outlined link to how to connect your client](../images/mcp-token-dialog.png)
@@ -880,38 +940,24 @@ and [MCP tools](mcp-tools.md) lists what it can call.
 
 ### Color mode
 
-The color mode button opens a menu with the choices System, Light and Dark.
-Its icon is a monitor, a sun or a moon to match the choice. System follows the
-browser's color scheme, also when it changes while the page is open. The
-choice is kept in this browser for every account. The login pages and the
-grid follow it too.
+Color mode in the Account menu opens the choices System, Light and Dark.
+System follows the browser's color scheme even when it changes while the
+page is open. The choice is kept in this browser for every account. The
+login pages and the grid follow it too.
 
 ### Log out
 
-Log out asks first. By default it ends the bwtidy session and keeps the
-Bitwarden CLI logged in. With "Also log out of Bitwarden" checked it logs the
-CLI out too. The next login then runs the vault login again and
-bitwarden.com may email a new device code. Only a running session can log
-the CLI out. When the session already ended the page asks you to unlock
-first. bwtidy tries to write your unsaved changes before you are logged out.
+Log out in the Account menu asks first. By default it ends the bwtidy
+session and keeps the Bitwarden CLI logged in. Tick "Also log out of
+Bitwarden" to log the CLI out too. The next login runs the vault login
+again and bitwarden.com may email a new device code. Only a running session
+can log the CLI out. When the session already ended the page asks you to
+unlock first. bwtidy tries to write your unsaved changes before you are
+logged out.
 [Logging in](../explanation/login.md#the-session) explains the session and
 its end.
 
 ![The Log out dialog with Also log out of Bitwarden](../images/reference-log-out.png)
-
-### More actions
-
-The three dots at the right end of the app bar ① open the More actions
-menu.
-
-![The app bar with the three dots button outlined and numbered 1](../images/more-menu-closed.png)
-
-The menu holds Settings, Switch account (while an account is open) and About
-bwtidy ②. Settings opens the [Settings](#settings) page. Switch account
-tries to write the edits that wait, ends the session and takes you back to the
-account form. About bwtidy opens the [About](#about) page.
-
-![The open More actions menu with About bwtidy outlined and numbered 2](../images/more-menu-open.png)
 
 ## Keyboard
 
@@ -927,6 +973,9 @@ and from the headers down into the rows. Tab leaves the grid.
 | Arrow keys | Move to the next cell or header |
 | Enter or typing | Edit the cell (see [Cells](#cells)) |
 | Enter on a header | Sort by the column |
+| Enter on the New item row | Open the [New item dialog](#new-item) |
+| Alt+Down Arrow on a header | Open its [column filter](#column-filters) |
+| Alt+Enter on the password or TOTP header | Reveal or hide the values in view |
 | Space | Tick the row for the [selection bar](#selection-bar) |
 | Context menu key or Shift+F10 on a cell | Open the [cell menu](#cell-menu) |
 | Context menu key or Shift+F10 on a header | Open the [header menu](#header-menu) |

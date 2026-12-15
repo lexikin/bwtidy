@@ -136,7 +136,8 @@ An edit that fails its checks is not written. A red message names the item
 and the reason. It shows on whatever page is open, once in each browser. It
 also shows for an edit that failed while no tab was open. The grid marks
 what changed elsewhere and tints the cells of the other failed edits until
-you close the message. The Queue page lists the edit under Failed.
+you close the message. You can keep using the controls while the message is
+open. The Queue page lists the edit under Failed.
 
 A write can also be cut off, when bwtidy stops or hits an unexpected error.
 The edit it was writing then fails as cut off, and its change may or may not

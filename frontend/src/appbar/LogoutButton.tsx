@@ -9,6 +9,7 @@ import {
   DialogContentText,
   DialogTitle,
   FormControlLabel,
+  MenuItem,
   Stack,
   Typography,
 } from '@mui/material'
@@ -81,9 +82,9 @@ export default function LogoutButton() {
 
   return (
     <>
-      <Button color="inherit" onClick={handleOpen}>
+      <MenuItem onClick={handleOpen}>
         Log out
-      </Button>
+      </MenuItem>
       <Dialog open={open} onClose={() => !busy && setOpen(false)} aria-labelledby={titleId}>
         <DialogTitle id={titleId}>Log out</DialogTitle>
         <DialogContent>

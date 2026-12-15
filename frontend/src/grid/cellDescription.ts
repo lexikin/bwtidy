@@ -4,11 +4,10 @@ import { PLAIN_IN_SECRET_TOOLTIP, plainInSecretColumn, unavailableReason } from 
 import { hasOwnGeneratorMark, OWN_GENERATOR_TOOLTIP } from './ownGenerator.ts'
 import { queuedCell, queuedTooltip, type ShownRow } from './queued.ts'
 import { TO_FILL_TOOLTIP } from './toFill.ts'
-import { cellMatchesSearch } from './filters.ts'
 
 export const CONFLICT_CELL_TEXT = 'Changed elsewhere since your edit.'
 export const FAILED_CELL_TEXT = 'Your edit of this cell could not be saved.'
-export const SEARCH_HIT_TEXT = 'Holds a word of the search.'
+export const SEARCH_HIT_TEXT = 'Matches the column search.'
 
 // What a cell's colors, marks and tooltip say, for a screen reader: the grid sets it as the
 // focused cell's description (docs/reference/ui.md, Keyboard). The value is left out, the cell reads it.
@@ -25,7 +24,7 @@ export function cellDescription(column: GridColumn, row: ShownRow, marks: CellMa
     format,
     plainInSecretColumn(column, row) ? PLAIN_IN_SECRET_TOOLTIP : undefined,
     hasOwnGeneratorMark(column, row) ? OWN_GENERATOR_TOOLTIP : undefined,
-    cellMatchesSearch(row.cells[column.id], marks.searchWords()) ? SEARCH_HIT_TEXT : undefined,
+    marks.searchHit(row, column.id) ? SEARCH_HIT_TEXT : undefined,
   ].filter((line): line is string => !!line)
   return lines.length > 0 ? lines.map(sentence).join(' ') : undefined
 }

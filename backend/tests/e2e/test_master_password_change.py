@@ -29,7 +29,7 @@ from support.login import (
     web_login,
     web_login_done,
 )
-from support.pages import UNLOCK_TIMEOUT, grid, item_cell, search
+from support.pages import UNLOCK_TIMEOUT, grid, item_cell, search, select_item_type
 from support.queue_page import open_queue
 
 from bwtidy.protocol import REQUEST_HEADER
@@ -126,6 +126,7 @@ def change_log_row(page: Page):
 @pytest.mark.usefixtures("changed_back")
 def test_a_changed_master_password_asks_for_the_previous_one(unlocked_page: Page, api: Api):
     page = unlocked_page
+    select_item_type(page, "Secure notes")
     before = rows_by_name(api)[NAME]
     old_notes = before["cells"].get("notes")
     search(page, NAME)

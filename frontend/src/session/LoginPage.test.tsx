@@ -63,7 +63,7 @@ test('a 401 shows the error and stays on the login page', async () => {
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Wrong master password')
   expect(screen.getByRole('button', { name: 'Unlock' })).toBeEnabled()
-  expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
   expectPasswordNotLeaked()
 })
 
@@ -95,7 +95,7 @@ test('a worker on its way out: the next worker is started and the login repeated
   renderWithQuery(<App />)
   await submitPassword()
 
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   expect(logins).toEqual([])
   const reopened = fetchMock.mock.calls.filter(
     ([url, init]) => url === '/gateway/account' && init?.method === 'POST',
@@ -111,7 +111,7 @@ test('success switches to the shell', async () => {
   renderWithQuery(<App />)
   await submitPassword()
 
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'bwtidy' })).toBeInTheDocument()
   expect(screen.queryByLabelText(/Master password/)).not.toBeInTheDocument()
   expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(PASSWORD)
@@ -144,7 +144,7 @@ test('without a running worker the unlock shows Starting until the answer', asyn
   expect(fetchMock).not.toHaveBeenCalledWith('/api/session', expect.objectContaining({ method: 'GET' }))
   answer.resolve(jsonResponse(200, { state: 'unlocked', mcpEnabled: false }))
 
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   expect(screen.queryByText('Starting')).not.toBeInTheDocument()
 })
 
@@ -161,7 +161,7 @@ test('with a running worker the unlock shows no Starting', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Unlock' })).toBeDisabled())
   expect(screen.queryByText('Starting')).not.toBeInTheDocument()
   answer.resolve(jsonResponse(200, { state: 'unlocked', mcpEnabled: false }))
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
 })
 
 test.each([

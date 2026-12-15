@@ -1,5 +1,4 @@
-"""The More actions menu of the app bar and the About page it opens (docs/reference/ui.md, More
-actions)."""
+"""The Account menu and the About page it opens (docs/reference/ui.md, Account)."""
 
 from playwright.sync_api import Page, expect
 
@@ -9,11 +8,11 @@ from tests.support.docs_shots import shot
 def test_more_menu(unlocked_page: Page) -> None:
     page = unlocked_page
     ## the open menu hides the rest of the page from the accessibility tree
-    button = page.get_by_role("button", name="More actions", include_hidden=True)
+    button = page.get_by_role("button", name="Account menu", include_hidden=True)
     shot(page, "more-menu-closed", frame="band", around=[button], highlight=[(button, "1")])
 
     button.click()
-    menu = page.get_by_role("menu")
+    menu = page.get_by_role("menu", name="Account", exact=True)
     about = menu.get_by_role("menuitem", name="About bwtidy", exact=True)
     expect(about).to_be_visible()
     ## the grid's rounded corner starts 6 px below the menu, under the menu's shadow its pixels

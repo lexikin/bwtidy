@@ -8,7 +8,7 @@ the Merge columns dialog is shot open and cancelled, so the vault stays as seede
 import re
 
 from playwright.sync_api import Locator, Page, expect
-from support.pages import pick
+from support.pages import pick, select_item_type
 
 from tests.support.docs_shots import shot
 
@@ -31,11 +31,15 @@ def row_of(checkbox: Locator) -> Locator:
 
 def test_column_chooser(unlocked_page: Page) -> None:
     page = unlocked_page
+    select_item_type(page, "All")
     ## the open chooser hides the rest of the page from the accessibility tree
     button = page.get_by_role("button", name=re.compile(r"^Columns"), include_hidden=True)
-    expect(button).to_have_text("Columns")
     button.click()
-    chooser = page.locator(".MuiPopover-paper").filter(has=page.get_by_label("Find column"))
+    chooser = page.get_by_role("dialog", name="Columns", exact=True)
+    chooser.get_by_role("button", name="Show all").click()
+    expect(button).to_have_attribute("aria-label", "Columns")
+    settings = chooser.get_by_role("group", name="Vault view settings")
+    expect(settings.get_by_role("switch")).to_have_count(3)
     group = chooser.get_by_role("group", name=GROUP)
     heading = group.locator("label").first
     heading_box = group.get_by_role("checkbox", name=GROUP, exact=True)
@@ -54,7 +58,7 @@ def test_column_chooser(unlocked_page: Page) -> None:
     ## step 2: hide one column
     shown.uncheck()
     expect(shown).not_to_be_checked()
-    expect(button).to_have_text("Columns (1 hidden)")
+    expect(button).to_have_attribute("aria-label", "Columns (1 hidden)")
     expect(heading_box).not_to_be_checked()
     expect(heading_box).to_have_attribute("data-indeterminate", "true")
     shot(
@@ -77,7 +81,7 @@ def test_column_chooser(unlocked_page: Page) -> None:
     expect(heading_box).not_to_be_checked()
     expect(heading_box).not_to_have_attribute("data-indeterminate", "true")
     expect(group.get_by_role("checkbox", checked=True)).to_have_count(0)
-    expect(button).not_to_have_text("Columns (1 hidden)")
+    expect(button).not_to_have_attribute("aria-label", "Columns (1 hidden)")
 
     ## step 4: Show all brings every column back
     show_all = chooser.get_by_role("button", name="Show all")
@@ -90,7 +94,7 @@ def test_column_chooser(unlocked_page: Page) -> None:
         highlight=[(show_all, "1")],
     )
     show_all.click()
-    expect(button).to_have_text("Columns")
+    expect(button).to_have_attribute("aria-label", "Columns")
     expect(heading_box).to_be_checked()
     expect(shown).to_be_checked()
 
@@ -100,7 +104,7 @@ def test_column_chooser(unlocked_page: Page) -> None:
     fields = chooser.get_by_role("group", name="Custom fields")
     expect(column_label(fields, SOURCE)).to_be_visible()
     expect(column_label(fields, TARGET)).to_be_visible()
-    expect(chooser.get_by_role("group")).to_have_count(1)
+    expect(chooser.get_by_role("group")).to_have_count(2)
     shot(
         page, "column-chooser-find", frame="box", around=[button, chooser], highlight=[(find, "1")]
     )
@@ -116,7 +120,7 @@ def test_column_chooser(unlocked_page: Page) -> None:
     expect(target).to_be_checked()
     expect(merge_selected).to_be_enabled()
     ## a merge box shows or hides nothing
-    expect(button).to_have_text("Columns")
+    expect(button).to_have_attribute("aria-label", "Columns")
     ## the tooltip of the last box would cover a mark
     page.mouse.move(0, 0)
     expect(page.get_by_role("tooltip")).to_have_count(0)

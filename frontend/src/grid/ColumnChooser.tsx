@@ -3,9 +3,12 @@ import {
   Button,
   Checkbox,
   FormControlLabel,
+  IconButton,
   ListSubheader,
   Popover,
   Stack,
+  SvgIcon,
+  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -26,12 +29,20 @@ interface ColumnChooserProps {
   selected: ReadonlySet<string>
   onSelected: (selected: Set<string>) => void
   onMergeSelected: () => void
+  hideEmpty: boolean
+  onHideEmpty: (hideEmpty: boolean) => void
+  hideRare: boolean
+  onHideRare: (hideRare: boolean) => void
+  rareOff: boolean
+  showQueued: boolean
+  onShowQueued: (showQueued: boolean) => void
 }
 
 export default function ColumnChooser(props: ColumnChooserProps) {
   const { columns, hidden, onChange, selected, onSelected } = props
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [search, setSearch] = useState('')
+  const buttonLabel = hidden.size > 0 ? `Columns (${hidden.size} hidden)` : 'Columns'
   const needle = search.trim().toLowerCase()
   const matching = columns.filter((column) => column.label.toLowerCase().includes(needle))
 
@@ -61,19 +72,55 @@ export default function ColumnChooser(props: ColumnChooserProps) {
 
   return (
     <>
-      <Button variant="outlined" onClick={(event) => setAnchor(event.currentTarget)}>
-        Columns{hidden.size > 0 ? ` (${hidden.size} hidden)` : ''}
-      </Button>
+      <IconButton
+        size="small"
+        aria-label={buttonLabel}
+        title={hidden.size > 0 ? buttonLabel : 'Columns and view settings'}
+        aria-haspopup="dialog"
+        aria-expanded={anchor !== null}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      >
+        <SvgIcon fontSize="small">
+          <path d="M19.4 13a7.9 7.9 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.7l-2-3.4a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.4 7.4 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.4a.5.5 0 0 0 .1.7L4.4 11a7.9 7.9 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.7l2 3.4a.5.5 0 0 0 .6.2l2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7a.5.5 0 0 0 .5.4h4a.5.5 0 0 0 .5-.4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1a.5.5 0 0 0 .6-.2l2-3.4a.5.5 0 0 0-.1-.7L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" />
+        </SvgIcon>
+      </IconButton>
       <Popover
         open={anchor !== null}
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+        transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{ paper: { role: 'dialog', 'aria-label': 'Columns', 'aria-modal': true } }}
       >
-        <Box sx={{ width: 320, maxHeight: '70vh', display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ width: 320, maxWidth: '100%', maxHeight: '70dvh', display: 'flex', flexDirection: 'column' }}>
+          <Stack
+            role="group"
+            aria-label="Vault view settings"
+            sx={{ px: 1.5, py: 1, borderBottom: 1, borderColor: 'divider' }}
+          >
+            <FormControlLabel
+              control={<Switch size="small" checked={props.hideEmpty} onChange={(event) => props.onHideEmpty(event.target.checked)} />}
+              label="Hide empty columns"
+              slotProps={{ typography: { variant: 'body2' } }}
+              sx={{ mx: 0 }}
+            />
+            <FormControlLabel
+              disabled={props.rareOff}
+              control={<Switch size="small" checked={props.hideRare} onChange={(event) => props.onHideRare(event.target.checked)} />}
+              label="Hide rare field columns"
+              slotProps={{ typography: { variant: 'body2' } }}
+              sx={{ mx: 0 }}
+            />
+            <FormControlLabel
+              control={<Switch size="small" checked={props.showQueued} onChange={(event) => props.onShowQueued(event.target.checked)} />}
+              label="Show queued changes"
+              slotProps={{ typography: { variant: 'body2' } }}
+              sx={{ mx: 0 }}
+            />
+          </Stack>
           <Stack direction="row" spacing={1} sx={{ p: 1.5, pb: 1 }}>
             <TextField
+              autoFocus
               size="small"
               label="Find column"
               value={search}
@@ -85,7 +132,7 @@ export default function ColumnChooser(props: ColumnChooserProps) {
               Show all
             </Button>
           </Stack>
-          <Typography variant="caption" color="text.secondary" sx={{ px: 1.5 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ px: 1.5, pt: 0.75 }}>
             The box on the right selects a column for a merge.
           </Typography>
           <Box sx={{ overflowY: 'auto', px: 1.5, pb: 1 }}>

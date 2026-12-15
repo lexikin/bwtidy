@@ -27,9 +27,13 @@ from support.pages import (
     add_new_field,
     cell,
     coordinate_row,
+    filter_values,
     grid,
     hover_tooltip,
     pick,
+    search,
+    select_item_type,
+    show_template,
 )
 
 from tests.support.section_changes import add_datatype, datatype_changes, template_changes
@@ -91,6 +95,7 @@ def templated(unlocked_page: Page, api: Api) -> Page:
     save_templates(api, TEMPLATES)
     unlocked_page.reload()
     grid(unlocked_page)
+    select_item_type(unlocked_page, "All")
     return unlocked_page
 
 
@@ -341,28 +346,28 @@ def test_a_copy_of_a_template_warns_that_the_first_takes_every_match(templated: 
 
 def test_template_column_shows_the_match(templated: Page):
     page = templated
+    show_template(page)
     expect(cell(page, "Game launcher", "template")).to_have_text("Web login")
 
 
 def test_template_column_shows_a_near_miss_with_its_fill(templated: Page):
     page = templated
+    show_template(page)
     expect(cell(page, "Library", "template")).to_have_text("Web login 3/4")
 
 
 def test_a_near_miss_counts_the_type_as_one_to_match(templated: Page):
     page = templated
+    show_template(page)
     ## ThinkPad X1 is a login with both fields of the note template Disk key
     expect(cell(page, "ThinkPad X1", "template")).to_have_text("Disk key 2/3")
 
 
 def test_no_near_miss_below_two_matched(templated: Page):
     page = templated
+    show_template(page)
     ## Door code is a note without fields: only its type matches Disk key and the others
     expect(cell(page, "Door code", "template")).to_have_text("")
-
-
-def filter_template(page: Page, option: str) -> None:
-    pick(page, "Template", option)
 
 
 def shown(page: Page, count: int) -> None:
@@ -376,9 +381,10 @@ def name_cells(page: Page) -> Locator:
 
 def test_template_filter_shows_the_matches(templated: Page, api: Api):
     page = templated
+    show_template(page)
     matches = api.get("/api/template-matches")
     expected = sum(1 for match in matches.values() if match["match"] == "Web login")
-    filter_template(page, "Web login")
+    filter_values(page, "template", "Web login")
     shown(page, expected)
     ## polled: rows that the filter removes stay in the page for a moment
     expect(page.locator(".ag-cell[col-id='template']")).to_have_text(["Web login"] * expected)
@@ -388,21 +394,20 @@ def test_template_filter_shows_the_near_misses(templated: Page):
     ## ThinkPad X1 is the one item with a field of Disk key, Door code and the other notes only
     ## have its type (1/3), which is no near miss
     page = templated
-    filter_template(page, "Near misses of Disk key")
+    show_template(page)
+    filter_values(page, "template", "Near misses of Disk key")
     shown(page, 1)
     expect(name_cells(page)).to_have_text(["ThinkPad X1"])
     expect(page.locator(".ag-cell[col-id='template']")).to_have_text(["Disk key 2/3"])
 
 
-def test_template_filter_shows_the_items_without_a_match(templated: Page):
+def test_template_filter_shows_the_items_without_a_template_or_near_miss(templated: Page):
     page = templated
-    filter_template(page, "No template")
-    ## only Door code has "front", "door" or "code" alone also match Club locker code
-    page.get_by_label("Search").fill("Front door")
+    show_template(page)
+    filter_values(page, "template", "No template")
+    search(page, "Door code")
     expect(name_cells(page)).to_have_text(["Door code"])
-    ## a near miss is no match
-    expect(cell(page, "Library", "template")).to_have_text("Web login 3/4")
-    page.get_by_label("Search").fill("Game launcher")
+    search(page, "Library")
     shown(page, 0)
 
 
@@ -425,6 +430,7 @@ def test_an_optional_field_is_not_needed_for_a_match(templated: Page, api: Api):
 
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    show_template(page)
     ## Old webshop has username and Password but no code, Alarm system has both
     expect(cell(page, "Old webshop", "template")).to_have_text("Alarm")
     expect(cell(page, "Alarm system", "template")).to_have_text("Alarm")
@@ -593,6 +599,8 @@ def test_a_field_name_pattern_matches_and_names_the_field_off_its_format(
 
     page.get_by_role("button", name="Vault", exact=True).click()
     grid(page)
+    select_item_type(page, "Secure notes")
+    show_template(page)
     expect(cell(page, PATTERN_FIT, "template")).to_have_text(PATTERN_TEMPLATE)
     off = cell(page, PATTERN_OFF, "template")
     expect(off).to_have_text(re.compile(rf"^{PATTERN_TEMPLATE} 2\.\d\d/3$"))

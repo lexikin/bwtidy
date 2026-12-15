@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api, commit_new_entries, last_entry_id, rows_by_name, secret_is
 from support.elsewhere import trashed_ids
-from support.pages import cell, pick
+from support.pages import cell, pick, search, set_hide_empty_columns
 
 ## the notes with a text field username, and the ones with a hidden field Password
 USERNAME_ITEMS = (
@@ -37,20 +37,9 @@ def field(item: dict[str, Any], name: str) -> str:
 
 def show_columns_of(page: Page, item: str) -> None:
     """Search for the item and hide the empty columns, so its field headers are in view."""
-    page.get_by_label("Search").fill(item)
+    search(page, item)
     expect(page.locator(".ag-cell[col-id='name']").get_by_text(item, exact=True)).to_have_count(1)
-    page.get_by_label("Hide empty columns").check()
-    ## For a moment after the check the grid's scroll area keeps the width of every column. A
-    ## hover that scrolls then (as Playwright's does) can scroll past the real end, and the grid
-    ## pulls the headers back under the pointer, onto another column. A person scrolls a grid
-    ## that has settled, so wait until it has its new width.
-    page.wait_for_function(
-        """() => {
-            const area = document.querySelector('.ag-grid-viewport')
-            const bar = document.querySelector('.ag-body-horizontal-scroll-viewport')
-            return area && bar && area.scrollWidth <= bar.scrollWidth
-        }"""
-    )
+    set_hide_empty_columns(page)
 
 
 def open_rename(page: Page, item: str, column: str) -> None:
@@ -59,8 +48,8 @@ def open_rename(page: Page, item: str, column: str) -> None:
     page.get_by_role("menuitem", name="Rename field…").click()
 
 
-def test_rename_field_renames_it_in_every_item(unlocked_page: Page, api: Api, fixture_items):
-    page = unlocked_page
+def test_rename_field_renames_it_in_every_item(wide_vault_page: Page, api: Api, fixture_items):
+    page = wide_vault_page
     open_rename(page, "Old webshop", "fields.username")
     dialog = page.get_by_role("dialog", name="Rename field username")
     expect(dialog).to_contain_text(f"every item that has it ({len(USERNAME_ITEMS)} items)")
@@ -82,8 +71,8 @@ def test_rename_field_renames_it_in_every_item(unlocked_page: Page, api: Api, fi
     assert not wrong, f"fields.login name is not the old username in: {wrong}"
 
 
-def test_rename_onto_an_existing_name_merges(unlocked_page: Page, api: Api, fixture_items):
-    page = unlocked_page
+def test_rename_onto_an_existing_name_merges(wide_vault_page: Page, api: Api, fixture_items):
+    page = wide_vault_page
     open_rename(page, "Old webshop", "fields.Password")
     dialog = page.get_by_role("dialog", name="Rename field Password")
     dialog.get_by_label("New name").fill("password")
@@ -111,9 +100,9 @@ def test_rename_onto_an_existing_name_merges(unlocked_page: Page, api: Api, fixt
 
 
 def test_merge_columns_asks_which_value_to_keep(
-    unlocked_page: Page, api: Api, fixture_items, assert_no_secrets
+    wide_vault_page: Page, api: Api, fixture_items, assert_no_secrets
 ):
-    page = unlocked_page
+    page = wide_vault_page
     item = "Gaming desktop"
     kept = "fields.LUKS/dm-crypt and Bitlocker"
     target = "fields.Bitlocker RecoveryPassword"
@@ -149,8 +138,8 @@ def test_merge_columns_asks_which_value_to_keep(
     assert moved, f"{target} of {item} is not the value that was kept"
 
 
-def test_near_duplicates_get_a_marker(unlocked_page: Page):
-    page = unlocked_page
+def test_near_duplicates_get_a_marker(wide_vault_page: Page):
+    page = wide_vault_page
     show_columns_of(page, "ThinkPad X1")
     marker = page.get_by_role("button", name="Near duplicate of fields.user", exact=True)
     expect(marker).to_be_visible()
@@ -161,15 +150,15 @@ def test_near_duplicates_get_a_marker(unlocked_page: Page):
     expect(tooltip.get_by_role("button", name="Merge these")).to_be_visible()
 
 
-def test_a_field_without_near_duplicates_has_no_marker(unlocked_page: Page):
-    page = unlocked_page
+def test_a_field_without_near_duplicates_has_no_marker(wide_vault_page: Page):
+    page = wide_vault_page
     show_columns_of(page, "Code forge API")
     expect(page.get_by_role("button", name="Actions for fields.token", exact=True)).to_be_visible()
     expect(page.get_by_test_id("near-duplicate-marker")).to_have_count(0)
 
 
-def test_merge_these_merges_the_near_duplicates(unlocked_page: Page, api: Api, fixture_items):
-    page = unlocked_page
+def test_merge_these_merges_the_near_duplicates(wide_vault_page: Page, api: Api, fixture_items):
+    page = wide_vault_page
     source = "fields.user password"
     target = "fields.User password"
     show_columns_of(page, "Media PC")
@@ -212,8 +201,8 @@ def mapping_row(dialog: Locator, column: str) -> Locator:
     )
 
 
-def test_merge_items_shows_the_targets_values(unlocked_page: Page, fixture_items):
-    page = unlocked_page
+def test_merge_items_shows_the_targets_values(wide_vault_page: Page, fixture_items):
+    page = wide_vault_page
     dialog = open_merge_items(page, "Hardware store", "Pharmacy")
     expect(dialog.get_by_role("columnheader", name="Pharmacy has")).to_be_visible()
     has = mapping_row(dialog, "login.uris").get_by_role("cell").nth(3)
@@ -223,8 +212,8 @@ def test_merge_items_shows_the_targets_values(unlocked_page: Page, fixture_items
     assert shown, "the Pharmacy has column does not show the target's URI"
 
 
-def test_merge_items_offers_dont_move(unlocked_page: Page):
-    page = unlocked_page
+def test_merge_items_offers_dont_move(wide_vault_page: Page):
+    page = wide_vault_page
     dialog = open_merge_items(page, "Hardware store", "Pharmacy")
     dialog.get_by_role("combobox", name="Target for login.username").click()
     expect(page.get_by_role("option", name="Don't move", exact=True)).to_be_visible()
@@ -233,8 +222,8 @@ def test_merge_items_offers_dont_move(unlocked_page: Page):
     expect(dialog.get_by_text("Leave it")).to_have_count(0)
 
 
-def test_merge_items_adds_uris_by_default(unlocked_page: Page):
-    page = unlocked_page
+def test_merge_items_adds_uris_by_default(wide_vault_page: Page):
+    page = wide_vault_page
     dialog = open_merge_items(page, "Hardware store", "Pharmacy")
     expect(dialog.get_by_role("combobox", name="Target for login.uris")).to_have_text("login.uris")
     choice = dialog.get_by_role("radiogroup", name="List login.uris")
@@ -242,9 +231,9 @@ def test_merge_items_adds_uris_by_default(unlocked_page: Page):
 
 
 def test_merge_items_moves_the_values_and_trashes_the_source(
-    unlocked_page: Page, api: Api, fixture_items
+    wide_vault_page: Page, api: Api, fixture_items
 ):
-    page = unlocked_page
+    page = wide_vault_page
     source = fixture_items["Shoe shop"]["login"]
     target = fixture_items["Photo sharing"]["login"]
     own = source["uris"][0]["uri"]

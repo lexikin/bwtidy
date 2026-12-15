@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 from support.api import Api, commit_new_entries, last_entry_id
 from support.elsewhere import elsewhere
-from support.pages import grid, item_cell, search
+from support.pages import grid, item_cell, search, select_item_type
 
 pytestmark = pytest.mark.usefixtures("vault_put_back")
 
@@ -64,6 +64,7 @@ def test_manage_folders_renames_a_folder_and_deletes_an_empty_one(unlocked_page:
     assert now["Spare"]["items"] == 0
 
     page.reload()
+    select_item_type(page, "All")
     search(page, in_infra[0]["cells"]["name"])
     expect(item_cell(page, in_infra[0]["id"], "folder")).to_have_text("Servers")
 

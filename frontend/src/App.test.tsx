@@ -62,8 +62,14 @@ const unlockedRoutes = {
   'GET /api/health': () => jsonResponse(200, { status: 'ok', version: '261028 abc1234' }),
 }
 
+async function openAccountMenu() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
+  return within(await screen.findByRole('menu', { name: 'Account' }))
+}
+
 async function openLogoutDialog() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+  const menu = await openAccountMenu()
+  fireEvent.click(menu.getByRole('menuitem', { name: 'Log out' }))
   return await screen.findByRole('dialog', { name: 'Log out' })
 }
 
@@ -92,25 +98,24 @@ test('the title opens the Vault page and cannot be selected, the email can', asy
   await waitFor(() => expect(vault).toHaveAttribute('aria-current', 'page'))
   expect(screen.queryByRole('tab', { name: 'Datatypes' })).toBeNull()
 
-  const email = screen.getByText(/user@example.test/)
+  const menu = await openAccountMenu()
+  const email = menu.getByText(EMAIL)
   expect(window.getComputedStyle(email).userSelect).not.toBe('none')
   expect(email.closest('button')).toBeNull()
 })
 
-test('the app bar shows the build commit faintly after the title, with the full version on hover', async () => {
+test('the account menu shows the build commit with the full version on hover', async () => {
   mockFetch({
     ...gatewayRoutes,
     ...unlockedRoutes,
     'GET /api/health': () => jsonResponse(200, { status: 'ok', version: '0.1.0-alpha.1 (261116 d475d7f-dirty)' }),
   })
   renderWithQuery(<App />)
-  const commit = await screen.findByText('d475d7f-dirty')
+  const title = await screen.findByRole('button', { name: TITLE_NAME })
+  expect(title.parentElement).not.toHaveTextContent('d475d7f-dirty')
+  const menu = await openAccountMenu()
+  const commit = await menu.findByText('# d475d7f-dirty')
   expect(commit).toHaveAttribute('title', '0.1.0-alpha.1 (261116 d475d7f-dirty)')
-  expect(commit).toHaveStyle({ opacity: '0.35', fontSize: '11px' })
-  const title = screen.getByRole('button', { name: TITLE_NAME })
-  expect(commit.closest('button')).toBeNull()
-  expect(commit.parentElement).toBe(title.parentElement)
-  expect(title.compareDocumentPosition(commit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('log out asks first, with the Bitwarden box unchecked, and cancel keeps the session', async () => {
@@ -125,6 +130,8 @@ test('log out asks first, with the Bitwarden box unchecked, and cancel keeps the
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const logout = await screen.findByRole('menuitem', { name: 'Log out' })
+  fireEvent.keyDown(logout, { key: 'Escape' })
   expect(screen.getByRole('heading', { name: /^bwtidy/ })).toBeInTheDocument()
   expect(fetchMock).not.toHaveBeenCalledWith('/api/session', expect.objectContaining({ method: 'DELETE' }))
 })
@@ -269,7 +276,7 @@ test('log out of Bitwarden after the session timed out shows the unlock with a n
   expect(await screen.findByText('Unlock first to log out of Bitwarden')).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText(/Master password/), { target: { value: 'pw' } })
   fireEvent.click(screen.getByRole('button', { name: 'Unlock' }))
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   expect(screen.queryByText('Unlock first to log out of Bitwarden')).toBeNull()
 })
 
@@ -296,7 +303,7 @@ test('a 401 from any request switches to the login page', async () => {
       'POST /api/session/heartbeat': () => jsonResponse(401, { detail: 'Not logged in' }),
     })
     renderWithQuery(<App />)
-    await screen.findByRole('button', { name: 'Log out' })
+    await screen.findByRole('button', { name: 'Account menu' })
 
     await vi.advanceTimersByTimeAsync(30_000)
 
@@ -319,7 +326,7 @@ test('names the backups a login could not re-encrypt', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('20200101T000000Z.zip.age')
 })
 
-test('the menu has Settings and About bwtidy', async () => {
+test('the account menu has the unlocked session controls', async () => {
   mockFetch({
     'GET /api/session': () => jsonResponse(200, { state: 'unlocked', mcpEnabled: false }),
     'GET /api/queue?status=pending': () => jsonResponse(200, []),
@@ -327,19 +334,21 @@ test('the menu has Settings and About bwtidy', async () => {
   })
   renderWithQuery(<App />)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
-  await screen.findByRole('menuitem', { name: 'Settings' })
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'About bwtidy'])
-  expect(screen.queryByRole('menuitem', { name: /Log out/ })).toBeNull()
+  const menu = await openAccountMenu()
+  for (const name of ['Settings', 'About bwtidy', 'MCP token', 'Log out']) {
+    expect(menu.getByRole('menuitem', { name })).toBeInTheDocument()
+  }
+  expect(menu.getByRole('menuitem', { name: /^Color mode:/ })).toBeInTheDocument()
+  expect(menu.getByRole('menuitemcheckbox', { name: 'MCP' })).not.toBeChecked()
+  expect(menu.queryByRole('menuitem', { name: 'Switch account' })).toBeNull()
 })
 
 test('the menu has Switch account between them when an account is open', async () => {
   mockFetch({ ...gatewayRoutes, ...unlockedRoutes })
   renderWithQuery(<App />)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
-  await screen.findByRole('menuitem', { name: 'Switch account' })
-  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+  const menu = await openAccountMenu()
+  expect(menu.getAllByRole('menuitem').slice(0, 3).map((item) => item.textContent)).toEqual([
     'Settings',
     'Switch account',
     'About bwtidy',
@@ -350,27 +359,23 @@ test('About bwtidy opens the About page', async () => {
   mockFetch({ ...gatewayRoutes, ...unlockedRoutes })
   renderWithQuery(<App />)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'About bwtidy' }))
 
   expect(await screen.findByRole('heading', { name: 'About bwtidy' })).toBeInTheDocument()
   expect(await screen.findByText('Version 261028 abc1234')).toBeInTheDocument()
 })
 
-test('the app bar shows the account, with the host unless it is vault.bitwarden.com', async () => {
-  mockFetch({ ...gatewayRoutes, ...unlockedRoutes })
-  renderWithQuery(<App />)
-  expect(await within(await screen.findByRole('banner')).findByText(`${EMAIL} (vaultwarden)`)).toBeInTheDocument()
-})
-
-test('the app bar shows only the email for vault.bitwarden.com', async () => {
-  const account = { server: 'https://vault.bitwarden.com', email: EMAIL }
+test.each([SERVER, 'https://vault.bitwarden.com'])('the account menu shows an email and the full server %s', async (server) => {
+  const account = { server, email: EMAIL }
   mockFetch({
     ...unlockedRoutes,
     'GET /gateway/account': () => jsonResponse(200, { account, running: true }),
   })
   renderWithQuery(<App />)
-  expect(await within(await screen.findByRole('banner')).findByText(EMAIL)).toBeInTheDocument()
+  const menu = await openAccountMenu()
+  expect(menu.getByText(EMAIL)).toBeInTheDocument()
+  expect(menu.getByText(server)).toBeInTheDocument()
 })
 
 test('Switch account ends the session, forgets the account and shows the account form', async () => {
@@ -383,7 +388,7 @@ test('Switch account ends the session, forgets the account and shows the account
   })
   renderWithQuery(<App />)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch account' }))
 
   expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument()
@@ -466,7 +471,7 @@ test('a worker that exited behind the page shows what the gateway knows', async 
       },
     })
     renderWithQuery(<App />)
-    await screen.findByRole('button', { name: 'Log out' })
+    await screen.findByRole('button', { name: 'Account menu' })
 
     await vi.advanceTimersByTimeAsync(30_000)
 
@@ -568,7 +573,7 @@ test('an unlock that finds the worker gone starts it again and unlocks there', a
   fireEvent.change(await screen.findByLabelText(/Master password/), { target: { value: 'pw' } })
   fireEvent.click(screen.getByRole('button', { name: 'Unlock' }))
 
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Account menu' })).toBeInTheDocument()
   expect(posts(fetchMock, '/gateway/account')).toHaveLength(1)
   expect(posts(fetchMock, '/api/session')).toHaveLength(2)
 })
@@ -645,7 +650,7 @@ test('a tab whose worker is gone after another tab switched account reloads inst
       'POST /api/session/heartbeat': () => jsonResponse(401, { detail: 'No account' }),
     })
     renderWithQuery(<App />)
-    await screen.findByRole('button', { name: 'Log out' })
+    await screen.findByRole('button', { name: 'Account menu' })
     // The other tab's switch, without its storage event, so only the reopen can notice it.
     localStorage.setItem('bwtidy.account', JSON.stringify(OTHER))
 
@@ -667,7 +672,7 @@ test('a tab whose worker is gone reopens its account while no other tab changed 
       'POST /api/session/heartbeat': () => jsonResponse(401, { detail: 'No account' }),
     })
     renderWithQuery(<App />)
-    await screen.findByRole('button', { name: 'Log out' })
+    await screen.findByRole('button', { name: 'Account menu' })
 
     await vi.advanceTimersByTimeAsync(30_000)
 
@@ -678,7 +683,7 @@ test('a tab whose worker is gone reopens its account while no other tab changed 
   }
 })
 
-test('the color mode button opens a menu with System, Light and Dark and the current one checked', async () => {
+test('the color mode submenu lists System, Light and Dark with the current one checked', async () => {
   document.cookie = `${COLOR_MODE_COOKIE}=; Path=/; Max-Age=0`
   mockFetch({ ...gatewayRoutes, ...unlockedRoutes })
   renderWithQuery(
@@ -687,19 +692,20 @@ test('the color mode button opens a menu with System, Light and Dark and the cur
     </ColorModeProvider>,
   )
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Color mode: System' }))
+  const menu = await openAccountMenu()
+  fireEvent.click(menu.getByRole('menuitem', { name: 'Color mode: System' }))
   expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['System', 'Light', 'Dark'])
   expect(screen.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
   expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
 
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Color mode: Dark' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Color mode: Dark' }))
   expect(document.cookie).toContain(`${COLOR_MODE_COOKIE}=dark`)
   expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
   expect(screen.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute('aria-checked', 'false')
 
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'System' }))
-  await screen.findByRole('button', { name: 'Color mode: System' })
+  await screen.findByRole('menuitem', { name: 'Color mode: System' })
   expect(document.cookie).not.toContain(COLOR_MODE_COOKIE)
 })
 
@@ -822,7 +828,7 @@ test('declining prevents login and storage even when the gateway knows the accou
     renderWithQuery(<ColorModeProvider><App /></ColorModeProvider>)
     fireEvent.click(await screen.findByRole('button', { name: 'Decline' }))
     expect(screen.getByRole('status')).toHaveTextContent('bwtidy cannot log you in without cookies.')
-    expect(screen.queryByRole('button', { name: /Color mode:/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Master password')).not.toBeInTheDocument()
     expect(cookie).not.toHaveBeenCalled()
     expect(storage).not.toHaveBeenCalled()
