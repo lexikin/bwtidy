@@ -759,6 +759,17 @@ def test_restore_takes_an_archived_item_out_of_the_trash_and_keeps_it_archived(r
     assert after["login"]["username"] == LOGIN["login"]["username"]
     assert after["archivedDate"] and not after.get("deletedDate")
 
+    ## the restore's own backup held the archived item in the trash
+    restore_row = env.change_log()[0]
+    undo = env.plan(restore_row["id"])
+    assert undo.status_code == 200, undo.text
+    assert [(i["action"], i["text"]) for i in undo.json()["items"]] == [
+        ("trash", "move to the trash")
+    ]
+    assert env.post(undo.json()["operation"]).status_code == 200
+    [after] = env.bw.archived
+    assert after["archivedDate"] and after["deletedDate"]
+
 
 @pytest.mark.parametrize("trash", [False, True], ids=["archived", "archived-in-the-trash"])
 def test_restore_refuses_an_archived_item_of_an_account_without_premium(
